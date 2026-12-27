@@ -1,7 +1,7 @@
 ---
 title: "Matthew B. Jané"
 # Link-preview text only (og:description); the page draws its own header.
-description: "PhD candidate in Quantitative Psychology and Neuroscience at the University of Connecticut. Forensic meta-science and statistical methods for meta-analysis."
+description: "PhD in Quantitative Methods in Biobehavioral Sciences from the University of Connecticut. Forensic meta-science and statistical methods for meta-analysis."
 toc: false
 body-classes: homepage
 ---
@@ -22,7 +22,7 @@ body-classes: homepage
 ```
 
 ::: {.mbj-hero-text}
-I'm a PhD candidate in Quantitative Psychology and Neuroscience at the University of Connecticut. I work on forensic meta-science, finding statistical errors and fabricated data in published medical and clinical research, and on statistical methods for meta-analysis.
+I have a PhD in Quantitative Methods in Biobehavioral Sciences from the University of Connecticut. I work on forensic meta-science, finding statistical errors and fabricated data in published medical and clinical research, and on statistical methods for meta-analysis.
 
 I also created [Audit Clinical Evidence](https://auditclinicalevidence.org) (ACE), which audits published clinical trials for research integrity violations.
 
