@@ -77,6 +77,10 @@ ul.task-list li input[type="checkbox"] {
     "search-label": "Search"
   }
 }</script>
+<meta name="theme-color" content="#222222">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600&amp;display=swap">
 <script>
 window.MathJax = {
   output: { font: "mathjax-newcm" },
@@ -117,7 +121,7 @@ window.Quarto = {
 };
 </script>
 
-<link rel="stylesheet" href="styles.css?v=84306145">
+<link rel="stylesheet" href="styles.css?v=94d7b3c6">
 <meta property="og:title" content="Artifact Simulator – Matthew B. Jané, PhD">
 <meta property="og:description" content="Interactive simulation of how measurement error, coarse measurement, range restriction, misclassification, and selection bias distort correlations, standardized mean differences, odds ratios, and risk ratios.">
 <meta property="og:image" content="https://matthewbjane.com/images/social-card.png">
@@ -401,7 +405,7 @@ window.Quarto = {
 
 
 <p>Unreliable measures, coarse rating scales, restricted samples, and misclassified exposures or outcomes all distort the effect sizes we observe. Choose an effect size and move the sliders to see how far each artifact pulls the observed effect away from the true one. You can turn artifacts on and off to see how much each one contributes, and run 1,000 replications to separate bias from sampling error.</p>
-<link rel="stylesheet" href="artifact-simulator/simulator.css?v=32a72f01">
+<link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
 <div class="as-tabs sim-tabs" role="tablist" aria-label="Effect size">
   <button type="button" role="tab" class="as-tab" data-tab="r" aria-selected="true">Correlation (r)</button>
   <button type="button" role="tab" class="as-tab" data-tab="d" aria-selected="false">Mean difference (d)</button>
@@ -471,8 +475,9 @@ window.Quarto = {
   </div>
 </div>
 
-<script src="artifact-simulator/simulator.js?v=2454bf85"></script>
-<script src="artifact-simulator/ratio.js?v=dbcdfbf2"></script>
+<script src="artifact-simulator/simulator.js?v=0e91168b"></script>
+<script src="artifact-simulator/ratio.js?v=9a9c4d4a"></script>
+<script src="artifact-simulator/sim-mobile.js?v=11e3c616"></script>
 <script>
 // Page-level tabs: show the right app and tell both apps which tab is active.
 (function () {
@@ -1027,7 +1032,10 @@ window.Quarto = {
     b.addEventListener("click", function () {
       setOpen(!document.body.classList.contains("mbj-panel-open"));
     });
-    // close after choosing a section, a category, or the PDF, and on Escape
+    // close on a tap outside the panel, after choosing something in it, and on Escape
+    document.addEventListener("click", function (e) {
+      if (!sidebar.contains(e.target) && !b.contains(e.target)) setOpen(false);
+    });
     sidebar.addEventListener("click", function (e) {
       if (e.target.closest("a, .category")) setOpen(false);
     });

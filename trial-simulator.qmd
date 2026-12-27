@@ -43,6 +43,7 @@ Randomization makes the arms of a trial comparable, but the comparison breaks do
   </div>
 </div>
 <script src="trial-simulator/trial.js"></script>
+<script src="artifact-simulator/sim-mobile.js"></script>
 <script>
 // info buttons: tap to open or close a description; tap elsewhere or press Escape to close
 (function () {

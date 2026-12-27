@@ -7,7 +7,7 @@ toc: false
 
 ::: {.mbj-card}
 ::: {.mbj-card-logo}
-![](images/software/themeparklogo.png){fig-alt="ThemePark logo"}
+![](images/software/themeparklogo-480.png){fig-alt="ThemePark logo"}
 :::
 ::: {.mbj-card-body}
 [R package]{.mbj-card-kind}
@@ -24,7 +24,7 @@ Popular-culture styled ggplot themes. Featured on [rweekly.org](https://rweekly.
 
 ::: {.mbj-card}
 ::: {.mbj-card-logo}
-![](images/software/posclogo.png){fig-alt="POSC logo"}
+![](images/software/posclogo-480.png){fig-alt="POSC logo"}
 :::
 ::: {.mbj-card-body}
 [R package]{.mbj-card-kind}
@@ -41,7 +41,7 @@ Probability of Outcome Superiority Curves (POSCs) in R.
 
 ::: {.mbj-card}
 ::: {.mbj-card-logo}
-![](images/software/opensynthesislogo.png){fig-alt="OpenSynthesis logo"}
+![](images/software/opensynthesislogo-480.png){fig-alt="OpenSynthesis logo"}
 :::
 ::: {.mbj-card-body}
 [Database]{.mbj-card-kind}

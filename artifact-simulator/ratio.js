@@ -263,7 +263,7 @@
   function renderRepl() {
     var s = state, k = meas, K = MEAS[k], tru = truth(s)[k], ex = expected(s)[k];
     sizePlot(H);
-    sizePlot(W < 520 ? Math.round(W * 0.9) : Math.round(W * 0.62));
+    sizePlot(W < 520 ? Math.round(W * 0.74) : Math.round(W * 0.62));
     if (!repl || repl.sig !== sigOf()) {
       status("Running " + REPS + " replications…");
       tiles([["Typical observed " + K, "…", "is-stale"], ["Typical corrected " + K, "…", "is-stale"], ["True " + K, f2(tru)], ["CI coverage", "…", "is-stale"]]);

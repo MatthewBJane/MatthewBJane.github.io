@@ -446,8 +446,8 @@
   var W = 640, H = 480, M = { l: 54, r: 14, t: 14, b: 50 };
   function sizePlot() {
     var w = Math.round(Math.max(300, Math.min(760, svg.parentNode.clientWidth || 640)));
-    W = w; H = Math.round(w < 520 ? w * 0.92 : w * 0.72);
-    M = { l: w < 520 ? 44 : 54, r: 12, t: 14, b: 48 };
+    W = w; H = Math.round(w < 520 ? w * 0.74 : w * 0.72);
+    M = { l: w < 520 ? 50 : 54, r: 12, t: 14, b: 48 };
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
   }
   function scale(d0, d1, r0, r1) { return function (v) { return r0 + (v - d0) / (d1 - d0) * (r1 - r0); }; }

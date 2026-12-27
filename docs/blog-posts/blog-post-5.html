@@ -98,6 +98,10 @@ div.csl-indent {
     "search-label": "Search"
   }
 }</script>
+<meta name="theme-color" content="#222222">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600&amp;display=swap">
 <script>
 window.MathJax = {
   output: { font: "mathjax-newcm" },
@@ -138,7 +142,7 @@ window.Quarto = {
 };
 </script>
 
-<link rel="stylesheet" href="../styles.css?v=84306145">
+<link rel="stylesheet" href="../styles.css?v=94d7b3c6">
 <meta property="og:title" content="Respectful Operationalism, Realism, and Models of Measurement Error in Psychometrics – Matthew B. Jané, PhD">
 <meta property="og:description" content="Full disclaimer: I am not well-versed in these issues, and I am not a philosopher. The purpose of this post is for me to articulate my own thought process, rather than have it serve as a teaching tool. There may be errors in this text, so please feel free to point them out, and, of course, share your thoughts with me on Twitter (disagreements are encouraged!). I am striving to gain a better understanding of my own beliefs about measurement and how those beliefs may influence my approach to applied measurement. This blog post was inspired by the works of Elina Vessonen, who introduced Respectful Operationalism—a concept that resonates with my beliefs and convictions regarding psychological measurement.">
 <meta property="og:image" content="https://matthewbjane.com/blog-posts/images/blog-image.png">
@@ -1032,7 +1036,10 @@ Vessonen, Elina. 2021. <span>“Respectful Operationalism.”</span> <em>Theory 
     b.addEventListener("click", function () {
       setOpen(!document.body.classList.contains("mbj-panel-open"));
     });
-    // close after choosing a section, a category, or the PDF, and on Escape
+    // close on a tap outside the panel, after choosing something in it, and on Escape
+    document.addEventListener("click", function (e) {
+      if (!sidebar.contains(e.target) && !b.contains(e.target)) setOpen(false);
+    });
     sidebar.addEventListener("click", function (e) {
       if (e.target.closest("a, .category")) setOpen(false);
     });

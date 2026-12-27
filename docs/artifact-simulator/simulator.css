@@ -17,8 +17,12 @@
 
 .as-body { display: grid; grid-template-columns: minmax(250px, 310px) minmax(0, 1fr); gap: 1.75rem; align-items: start; }
 @media (max-width: 860px) {
-  .as-body { grid-template-columns: minmax(0, 1fr); }
-  .as-output { order: -1; }          /* results first on narrow screens */
+  /* results first on narrow screens; .as-output dissolves so that the plot
+     can stay pinned for the whole height of .as-body (see sim-mobile.js) */
+  .as-body { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  .as-output { display: contents; }
+  .as-output > * { order: 1; }
+  .as-controls { order: 2; margin-top: 1.5rem; }
 }
 
 /* ---- controls ---- */
@@ -164,7 +168,8 @@
   font-family: var(--mbj-serif); font-size: 0.8rem; font-weight: 400; line-height: 1.4;
   color: var(--mbj-text); text-transform: none; letter-spacing: 0; white-space: normal;
 }
-.as-info:hover + .as-tip, .as-info:focus-visible + .as-tip, .as-info[aria-expanded="true"] + .as-tip, .as-tip:hover { display: block; }
+.as-info:focus-visible + .as-tip, .as-info[aria-expanded="true"] + .as-tip { display: block; }
+@media (hover: hover) { .as-info:hover + .as-tip, .as-tip:hover { display: block; } }
 
 /* ---- clinical trial simulator (trial-simulator/trial.js) ---- */
 #tr-app { --tr-tx: #0aa6c2; --tr-ct: #c43fc4; }
@@ -227,3 +232,68 @@ body.quarto-dark #po-app { --po-1: #03e5ff; --po-2: #e262e2; }
 /* odds & risk ratios tab: an artifact that is switched off shows only its header */
 #rs-app .as-group.is-off .as-field { display: none; }
 #rs-app .as-group.is-off .as-group-head { margin-bottom: 0.1rem; }
+
+
+/* ---- phones and tablets (layout: sim-mobile.js) ---- */
+.as-live { display: none; }
+@media (max-width: 860px) {
+  .as-toolbar .as-seg { flex: 1 1 16rem; }
+  .as-toolbar .as-actions { flex: 1 1 14rem; }
+  .as-toolbar > div:empty { display: none; }
+  .as-actions .btn { flex: 1 1 auto; justify-content: center; }
+
+  /* pinned readout: takes no room, so nothing jumps when it appears */
+  .as-live {
+    display: flex; justify-content: space-between; gap: 0.9rem;
+    position: sticky; top: var(--sim-top, 0px); z-index: 12;
+    height: 2.9rem; margin-bottom: -2.9rem; padding: 0.35rem 0.1rem 0.2rem; box-sizing: border-box;
+    background: var(--mbj-bg); overflow: hidden;
+    opacity: 0; visibility: hidden; pointer-events: none; transition: top 0.2s ease;
+  }
+  .is-past .as-live { opacity: 1; visibility: visible; border-bottom: 1px solid var(--mbj-line); }
+  .is-past.is-pinned .as-live { border-bottom: 0; }
+  .as-live > div { flex: 0 0 auto; white-space: nowrap; }
+  .as-live .as-key { display: block; font-size: 0.68rem; line-height: 1.3; }
+  .as-live .as-stat-val { font-size: 1.05rem; line-height: 1.2; }
+
+  .is-pinned .as-plot-wrap {
+    position: sticky; top: calc(var(--sim-top, 0px) + 2.9rem); z-index: 11;
+    background: var(--mbj-bg); transition: top 0.2s ease;
+  }
+  .is-pinned.is-past .as-plot-wrap { box-shadow: 0 1px 0 var(--mbj-line); }
+}
+@media (prefers-reduced-motion: reduce) { .as-live, .is-pinned .as-plot-wrap { transition: none; } }
+
+@media (max-width: 560px) {
+  .as-key { font-size: 0.72rem; }
+  .as-tabs { flex-wrap: nowrap; }
+  .as-tab { flex: 1 1 0; padding: 0.55rem 0; line-height: 1.3; }
+  .tr-flow thead th.as-key { font-family: var(--mbj-serif); font-size: 0.72rem; font-weight: 600; line-height: 1.25; }
+  .tr-flow tbody th { width: 24%; }
+  .tr-flow th, .tr-flow td { padding: 0.45rem 0.15rem; }
+  .tr-flow table { font-size: 0.82rem; }
+  .as-controls { padding: 1rem 0.9rem 0.25rem; }
+}
+
+/* fingers: bigger targets, and 16px fields (iOS zooms in on anything smaller) */
+@media (pointer: coarse) {
+  .as-tab { min-height: 44px; }
+  .as-seg label { display: flex; align-items: center; justify-content: center; min-height: 40px; font-size: 0.74rem !important; }
+  .as-app .btn { min-height: 40px; }
+  .as-switch { min-height: 40px; margin: -0.4rem 0; padding-left: 1rem; }
+  .as-switch span { font-size: 0.72rem; }
+  .as-switch input { width: 38px; height: 22px; }
+  .as-switch input::after { width: 16px; height: 16px; }
+  .as-switch input:checked::after { transform: translateX(16px); }
+  .as-field label, .as-field .as-field-label { font-size: 0.92rem; }
+  .as-val { font-size: 0.86rem; }
+  .as-field input[type=range] { position: relative; z-index: 1; height: 36px; margin: 0; touch-action: pan-y; }
+  .as-field { margin-bottom: 0.7rem; }
+  .as-app select, .as-app input[type=text], .as-app input[type=number] { font-size: 16px; min-height: 44px; }
+  .as-app select { text-overflow: ellipsis; }
+  .as-app select option { font-size: 16px; padding-top: 0.6rem; padding-bottom: 0.6rem; }
+  /* the box stays small; the area around it responds too */
+  .as-info { position: relative; width: 20px; height: 20px; font-size: 12px; }
+  .as-info::after { content: ""; position: absolute; inset: -11px -12px; }
+  .as-tip { font-size: 0.9rem; }
+}

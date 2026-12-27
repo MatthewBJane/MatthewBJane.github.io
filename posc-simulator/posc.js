@@ -94,8 +94,8 @@
   function render() {
     var s = state, m = mainR(s), lvl = Number(s.ci), u = units(s);
     W = Math.round(Math.max(300, Math.min(760, svg.parentNode.clientWidth || 640)));
-    H = Math.round(W < 520 ? W * 0.9 : W * 0.6);
-    M = { l: W < 520 ? 48 : 58, r: 16, t: 16, b: 50 };
+    H = Math.round(W < 520 ? W * 0.74 : W * 0.6);
+    M = { l: W < 520 ? 60 : 62, r: 16, t: 16, b: 50 };
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     if (!m.ok || !isFinite(m.r)) {
       svg.innerHTML = '<text class="as-status" x="' + W / 2 + '" y="' + H / 2 + '" text-anchor="middle">These three correlations can’t occur together. Adjust r(X₁, X₂).</text>';

@@ -84,6 +84,7 @@ Unreliable measures, coarse rating scales, restricted samples, and misclassified
 
 <script src="artifact-simulator/simulator.js"></script>
 <script src="artifact-simulator/ratio.js"></script>
+<script src="artifact-simulator/sim-mobile.js"></script>
 <script>
 // Page-level tabs: show the right app and tell both apps which tab is active.
 (function () {

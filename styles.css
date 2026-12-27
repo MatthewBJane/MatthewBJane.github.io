@@ -27,7 +27,8 @@
 /* ---------------------------------------------------------------------
    1  FONTS AND TOKENS
    --------------------------------------------------------------------- */
-@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600&display=swap");
+/* loaded from _quarto.yml (include-in-header), which is faster than an @import:
+   https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600&display=swap */
 
 :root {
   --mbj-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
@@ -111,7 +112,7 @@ main h2:not(.mbj-plain)::before {
 }
 main h3 { margin-top: 1.8rem; font-size: 1.18rem; }
 main h4 { margin-top: 1.4rem; font-size: 1.02rem; font-style: italic; font-weight: 600; }
-@media (max-width: 767.98px) {
+@media (max-width: 991.98px) {
   main h2:not(.mbj-plain)::before { width: auto; margin-left: 0; margin-right: 0.35em; }
 }
 
@@ -1450,3 +1451,102 @@ main table tbody th { border-top: 0 !important; border-bottom: 1px solid var(--m
 main table tbody tr:last-child,
 main table tbody tr:last-child td,
 main table tbody tr:last-child th { border-bottom: 0 !important; }
+
+
+/* ---------------------------------------------------------------------
+   15  PHONES AND TABLETS
+   Layout by width, touch targets by pointer. The simulators' own rules
+   are at the end of artifact-simulator/simulator.css.
+   --------------------------------------------------------------------- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* long equations scroll inside their own line instead of widening the page */
+mjx-container[display="true"] { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 0.2rem 0; }
+
+@media (max-width: 991.98px) {
+  /* collapsed navbar: theme switch and search together on the right */
+  .navbar .navbar-container { flex-wrap: wrap; align-items: center; }
+  .navbar .quarto-navbar-tools { margin-left: auto; }
+  .navbar #quarto-search { margin-left: 0 !important; }
+  .navbar .quarto-color-scheme-toggle { min-width: 44px; min-height: 44px; justify-content: center; }
+  .navbar-toggler { min-width: 44px; min-height: 44px; margin-left: -0.5rem; }
+  .navbar #quarto-search .aa-DetachedSearchButton { min-width: 44px; min-height: 44px; justify-content: center; }
+  .navbar .navbar-nav-scroll { max-height: none; }
+  .navbar .navbar-nav .nav-link,
+  .navbar .dropdown-item { display: flex; align-items: center; min-height: 44px; font-size: 0.92rem; }
+  .navbar a.nav-link[href*="auditclinicalevidence.org"] { width: max-content; }
+  .navbar .navbar-nav.ms-auto { flex-direction: row; gap: 0.4rem; }
+  .navbar .navbar-nav.ms-auto .nav-link { min-width: 44px; justify-content: center; }
+  .navbar .navbar-nav.ms-auto .bi { font-size: 1.25rem; }
+}
+
+@media (max-width: 767.98px) {
+  main a { overflow-wrap: anywhere; }
+  .cv-refs a[href^="https://doi.org"] { word-break: normal; font-size: 0.84em; }
+  .cv-refs > ul > li { padding-left: 1.1em; text-indent: -1.1em; }
+  .cv-date { font-size: 0.8rem; }
+  #title-block-header h1.title { text-wrap: balance; }
+  #title-block-header .description { padding-top: 0.6rem; }
+
+  /* section panel: the tab fits in the page margin, off the text */
+  #quarto-margin-sidebar { height: 100vh; height: 100dvh; width: min(84vw, 340px); overscroll-behavior: contain; }
+  .mbj-panel-toggle { width: 1.5rem; height: 3.5rem; }
+  body.mbj-panel-open .mbj-panel-toggle { right: min(84vw, 340px); width: 2.6rem; }
+  body.mbj-panel-open .mbj-panel-toggle::before { margin-left: -0.2rem; }
+  #TOC .nav-link, #TOC a,
+  #quarto-margin-sidebar .quarto-other-links a,
+  #quarto-margin-sidebar .quarto-listing-category .category { display: flex; align-items: center; min-height: 40px; font-size: 0.95rem; }
+  #TOC h2, #quarto-margin-sidebar h2 { font-size: 0.8rem; }
+
+  .nav-footer { font-size: 0.85rem; }
+  .nav-footer p { font-size: inherit; margin: 0; }
+  .nav-footer .nav-footer-center:empty, .nav-footer .nav-footer-center { min-height: 0; }
+  .nav-footer a { display: inline-flex; align-items: center; min-height: 40px; }
+
+  main pre, main pre code { font-size: 0.8rem; }
+  main .cell-output-display:has(> table), main .table-responsive { overflow-x: auto; }
+}
+
+@media (max-width: 575.98px) {
+  /* homepage */
+  .mbj-logo { margin-top: 4rem; }
+  .mbj-hero { margin-top: 0.4rem; margin-bottom: 1.4rem; }
+  .mbj-cv-links { display: flex; gap: 0.6rem; }
+  .mbj-cv-links .btn { flex: 1 1 0; justify-content: center; margin: 0; }
+  .mbj-panel-grid { gap: 0.8rem; }
+  .mbj-panel-kind, .mbj-card-kind { font-size: 0.76rem; }
+  /* the packages and database: logo beside the text, so the figure isn't six
+     full-width cards tall (the simulators keep their plots) */
+  main a.mbj-panel:has(.mbj-panel-visual img) {
+    display: grid;
+    grid-template-columns: 6.6rem minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 0.9rem;
+    padding: 0.75rem;
+  }
+  main a.mbj-panel .mbj-panel-visual:has(img) { grid-row: 1 / -1; aspect-ratio: auto; min-height: 6.6rem; margin: 0; }
+  .mbj-panel-visual:has(img) img { width: 4.6rem; height: auto; margin-top: 0.9rem; }
+
+  /* blog archive: the date sits above each title */
+  .quarto-listing-table thead { display: none; }
+  .quarto-listing-table tbody tr { display: block; padding: 0.65rem 0; }
+  .quarto-listing-table tbody td,
+  .quarto-listing-table tbody td:first-child { display: block; width: auto; padding: 0; border: 0 !important; }
+  .quarto-listing-table tbody td a { display: block; padding: 0.15rem 0; }
+}
+
+@media (pointer: coarse) {
+  /* native sliders and pickers drawn for the dark theme (faint tracks otherwise) */
+  body.quarto-dark main input, body.quarto-dark main select { color-scheme: dark; }
+  main .btn, main a.mbj-badge:not(.cv-hero-link) { min-height: 40px; }
+  main .mbj-links a:not(.btn),
+  main .cv-hero a.mbj-badge.cv-hero-link { min-height: 40px; font-size: 0.86rem !important; }
+  main .mbj-links, .cv-hero .cv-hero-links p { row-gap: 0; }
+  details.code-fold > summary { padding: 0.55rem 0; font-size: 0.85rem; }
+  .aa-DetachedContainer .aa-Input { font-size: 16px !important; }
+}
+/* hover effects would stick after a tap */
+@media (hover: none) {
+  main a.mbj-panel:hover, main a.mbj-panel:hover .mbj-panel-visual img { transform: none; }
+  main a.mbj-panel:active { border-color: var(--mbj-accent); }
+}

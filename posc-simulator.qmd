@@ -37,6 +37,7 @@ A correlation says how strongly a predictor and an outcome are related, but not 
   </div>
 </div>
 <script src="posc-simulator/posc.js"></script>
+<script src="artifact-simulator/sim-mobile.js"></script>
 <script>
 // info buttons: tap to open or close a description; tap elsewhere or press Escape to close
 (function () {
@@ -73,7 +74,14 @@ A correlation says how strongly a predictor and an outcome are related, but not 
 For a predictor $X$ and an outcome $Y$ that are bivariate normal with correlation $r$, the difference between two people's outcomes, given that their predictor scores differ by $\Delta_x$ standard deviations, is normal with mean $r\Delta_x$ and variance $2(1 - r^2)$. So the probability that the person higher on $X$ is also higher on $Y$ is
 
 $$
-P(y_i > y_j \mid x_i - x_j = \Delta_x) = \Phi\!\left(\frac{r\,\Delta_x}{\sqrt{2(1 - r^2)}}\right).
+\begin{aligned}
+P(y_i > y_j \mid{}\;& x_i - x_j = \Delta_x) \\
+&= \Phi\!\left(\frac{r\,\Delta_x}{\sqrt{2(1 - r^2)}}\right).
+\end{aligned}
 $$
 
-The confidence band applies the same formula to the lower and upper limits of the Fisher-*z* confidence interval for $r$, $\tanh\!\big(\operatorname{atanh}(r) \pm z_{1-\alpha/2}/\sqrt{n - 3}\big)$. For a composite of two predictors, the weights are the standardized regression coefficients, and the curve uses the composite's correlation with the outcome (the multiple correlation). The comparison test is $z = \big(\operatorname{atanh}(r_1) - \operatorname{atanh}(r_2)\big) / \sqrt{1/(n_1 - 3) + 1/(n_2 - 3)}$.
+The confidence band applies the same formula to the lower and upper limits of the Fisher-*z* confidence interval for $r$, $\tanh\!\big(\operatorname{atanh}(r) \pm z_{1-\alpha/2}/\sqrt{n - 3}\big)$. For a composite of two predictors, the weights are the standardized regression coefficients, and the curve uses the composite's correlation with the outcome (the multiple correlation). The comparison test is
+
+$$
+z = \frac{\operatorname{atanh}(r_1) - \operatorname{atanh}(r_2)}{\sqrt{\dfrac{1}{n_1 - 3} + \dfrac{1}{n_2 - 3}}}.
+$$

@@ -77,6 +77,10 @@ ul.task-list li input[type="checkbox"] {
     "search-label": "Search"
   }
 }</script>
+<meta name="theme-color" content="#222222">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400;1,8..60,600&amp;display=swap">
 <script>
 window.MathJax = {
   output: { font: "mathjax-newcm" },
@@ -117,7 +121,7 @@ window.Quarto = {
 };
 </script>
 
-<link rel="stylesheet" href="styles.css?v=84306145">
+<link rel="stylesheet" href="styles.css?v=94d7b3c6">
 <meta property="og:title" content="POSC Simulator – Matthew B. Jané, PhD">
 <meta property="og:description" content="Probability of outcome superiority curves (POSCs) show the chance that someone who scores higher on a predictor also scores higher on an outcome, for any size of difference.">
 <meta property="og:image" content="https://matthewbjane.com/images/social-card.png">
@@ -401,7 +405,7 @@ window.Quarto = {
 
 
 <p>A correlation says how strongly a predictor and an outcome are related, but not what that means for two particular people. A probability of outcome superiority curve (POSC) asks a more concrete question. If person A scores higher than person B on the predictor, how likely is A to also score higher on the outcome, and how does that probability change as the gap between them grows? This page is a browser version of my <a href="https://github.com/MatthewBJane/posc">posc R package</a>.</p>
-<link rel="stylesheet" href="artifact-simulator/simulator.css?v=32a72f01">
+<link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
 <div class="as-app sim-page" id="po-app">
   <div class="as-body">
     <div class="as-controls">
@@ -426,7 +430,8 @@ window.Quarto = {
     </div>
   </div>
 </div>
-<script src="posc-simulator/posc.js?v=e0cbded3"></script>
+<script src="posc-simulator/posc.js?v=15aca81b"></script>
+<script src="artifact-simulator/sim-mobile.js?v=11e3c616"></script>
 <script>
 // info buttons: tap to open or close a description; tap elsewhere or press Escape to close
 (function () {
@@ -462,9 +467,15 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="how-it-works">How it works</h2>
 <p>For a predictor <span class="math inline">\(X\)</span> and an outcome <span class="math inline">\(Y\)</span> that are bivariate normal with correlation <span class="math inline">\(r\)</span>, the difference between two people’s outcomes, given that their predictor scores differ by <span class="math inline">\(\Delta_x\)</span> standard deviations, is normal with mean <span class="math inline">\(r\Delta_x\)</span> and variance <span class="math inline">\(2(1 - r^2)\)</span>. So the probability that the person higher on <span class="math inline">\(X\)</span> is also higher on <span class="math inline">\(Y\)</span> is</p>
 <p><span class="math display">\[
-P(y_i &gt; y_j \mid x_i - x_j = \Delta_x) = \Phi\!\left(\frac{r\,\Delta_x}{\sqrt{2(1 - r^2)}}\right).
+\begin{aligned}
+P(y_i &gt; y_j \mid{}\;&amp; x_i - x_j = \Delta_x) \\
+&amp;= \Phi\!\left(\frac{r\,\Delta_x}{\sqrt{2(1 - r^2)}}\right).
+\end{aligned}
 \]</span></p>
-<p>The confidence band applies the same formula to the lower and upper limits of the Fisher-<em>z</em> confidence interval for <span class="math inline">\(r\)</span>, <span class="math inline">\(\tanh\!\big(\operatorname{atanh}(r) \pm z_{1-\alpha/2}/\sqrt{n - 3}\big)\)</span>. For a composite of two predictors, the weights are the standardized regression coefficients, and the curve uses the composite’s correlation with the outcome (the multiple correlation). The comparison test is <span class="math inline">\(z = \big(\operatorname{atanh}(r_1) - \operatorname{atanh}(r_2)\big) / \sqrt{1/(n_1 - 3) + 1/(n_2 - 3)}\)</span>.</p>
+<p>The confidence band applies the same formula to the lower and upper limits of the Fisher-<em>z</em> confidence interval for <span class="math inline">\(r\)</span>, <span class="math inline">\(\tanh\!\big(\operatorname{atanh}(r) \pm z_{1-\alpha/2}/\sqrt{n - 3}\big)\)</span>. For a composite of two predictors, the weights are the standardized regression coefficients, and the curve uses the composite’s correlation with the outcome (the multiple correlation). The comparison test is</p>
+<p><span class="math display">\[
+z = \frac{\operatorname{atanh}(r_1) - \operatorname{atanh}(r_2)}{\sqrt{\dfrac{1}{n_1 - 3} + \dfrac{1}{n_2 - 3}}}.
+\]</span></p>
 
 
 </section>
@@ -931,7 +942,10 @@ P(y_i &gt; y_j \mid x_i - x_j = \Delta_x) = \Phi\!\left(\frac{r\,\Delta_x}{\sqrt
     b.addEventListener("click", function () {
       setOpen(!document.body.classList.contains("mbj-panel-open"));
     });
-    // close after choosing a section, a category, or the PDF, and on Escape
+    // close on a tap outside the panel, after choosing something in it, and on Escape
+    document.addEventListener("click", function (e) {
+      if (!sidebar.contains(e.target) && !b.contains(e.target)) setOpen(false);
+    });
     sidebar.addEventListener("click", function (e) {
       if (e.target.closest("a, .category")) setOpen(false);
     });

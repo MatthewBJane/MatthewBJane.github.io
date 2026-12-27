@@ -298,7 +298,7 @@
       ["n analyzed", nAn + " / " + d.n]]);
     last = "Estimated " + U + " = " + f2(m.v) + " (95% CI " + f2(m.lo) + " to " + f2(m.hi) + ") · true ITT = " + f2(tr.itt) + " · true per protocol = " + f2(tr.pp);
     // spaghetti plot of baseline and follow-up, in points (baseline mean 50)
-    sizePlot(W < 520 ? Math.round(W * 0.95) : Math.round(W * 0.6));
+    sizePlot(W < 520 ? Math.round(W * 0.78) : Math.round(W * 0.6));
     var P = function (v) { return 50 + s.sd * v; }, ys = [], i;
     for (i = 0; i < d.n; i++) if (res.inc[i]) { ys.push(P(d.y0[i])); if (res.has[i]) ys.push(P(res.Y1[i])); }
     ys.sort(function (a, b) { return a - b; });
@@ -396,7 +396,7 @@
   function renderRepl() {
     var s = state, U = unit(s), tr = truths(s), ex = breakdown ? breakdown.expected : NaN;
     el.flow.hidden = true;
-    sizePlot(H); sizePlot(W < 520 ? Math.round(W * 0.9) : Math.round(W * 0.62));
+    sizePlot(H); sizePlot(W < 520 ? Math.round(W * 0.74) : Math.round(W * 0.62));
     if (!repl || repl.sig !== sigOf(true) + "|" + seed) {
       status("Running " + REPS + " trials…");
       tiles([["Mean estimate", "…", "is-stale"], ["SD of estimates", "…", "is-stale"], ["True target", f2(tr.target)], ["CI coverage", "…", "is-stale"], ["Power", "…", "is-stale"]]);
