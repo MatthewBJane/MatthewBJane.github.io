@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------
-# TALKS, TEACHING, AND WORKSHOPS: newest first. Shown as
+# TALKS AND WORKSHOPS: newest first. Shown as
 #   **Location** – *Title*                               date
 #   description
 #   location:    host institution or organization   (required)
@@ -20,10 +20,10 @@ entries:
 
   - location: "University of South Florida"
     title: "Meta-analysis and data visualization in R"
-    description: "Two 1-hour workshops"
+    description: "Two one-hour workshops"
     date: "2024"
 
   - location: "R Workshops for Ukraine"
     title: "Meta-analysis in R"
-    description: "2-hour charity workshop"
+    description: "Two-hour charity workshop"
     date: "2024"

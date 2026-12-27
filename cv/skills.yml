@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------
 entries:
   - category: "Statistical methods"
-    items: "Meta-analysis, forensic meta-science, clinical trials, regression, simulation."
+    items: "Meta-analysis, forensic meta-science, probability, clinical trials, regression, simulation."
   - category: "Research integrity"
     items: "Detecting statistical errors, data inconsistencies, and fabricated or manipulated data."
   - category: "Programming and tools"

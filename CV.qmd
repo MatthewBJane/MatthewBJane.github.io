@@ -5,9 +5,7 @@ body-classes: cv-page      # the web page draws its own header (cv hero)
 format:
   html:
     toc: true
-  cvpdf-pdf: default
 format-links: false
-cv-logo: images/favicon.png   # logo in the PDF's top-right corner
 language:
   other-links-title: Download
 other-links:
@@ -17,71 +15,65 @@ other-links:
 ---
 
 <!--
-  This page is generated from the YAML files in cv/.
-  To add or change an entry, edit the matching file:
-    cv/profile.yml       name line, headline, summary, contact links
-    cv/experience.yml    jobs and roles (professional and additional)
-    cv/education.yml     degrees
-    cv/publications.yml  articles, chapters, preprints, books, public writing
-    cv/talks.yml         talks, teaching, workshops
-    cv/software.yml      software and tools
-    cv/media.yml         media coverage
-    cv/service.yml       peer review and memberships
-    cv/skills.yml        skills
-  Then re-render. Section order is set below. The PDF layout lives in
-  _extensions/cvpdf/cvpdf.tex; the section builder in _extensions/cv/cv.lua.
+  This page is generated from the YAML files in cv/ (one file per section).
+  To add or change an entry, edit the matching file, then re-render.
+  Section order is set below; the section builder is _extensions/cv/cv.lua.
+
+  The download, CV.pdf, is a finished PDF kept at the project root. A full
+  `quarto render` copies it to docs/. To update it, replace CV.pdf with the new
+  public CV, then run a full render.
 -->
 
-::: {.content-visible when-format="html"}
 {{< cv hero >}}
-:::
-
-::: {.content-visible unless-format="html"}
-{{< cv headline >}}
-
-{{< cv contact >}}
-
-{{< cv lead >}}
-:::
-
-## Professional Experience
-
-{{< cv experience >}}
 
 ## Education
 
 {{< cv education >}}
 
-## Additional Experience
+## Experience
+
+{{< cv experience >}}
+
+## Other Experience
 
 {{< cv experience group="additional" >}}
+
+## Skills
+
+{{< cv skills >}}
 
 ## Publications
 
 {{< cv pubnote >}}
 
-### Academic Publications
+### Articles, Chapters, and Preprints
 
-{{< cv publications type="article,preprint,book" >}}
+{{< cv publications type="article,preprint" style="apa" >}}
+
+### Open Educational Resources
+
+{{< cv publications type="book" style="apa" >}}
 
 ### Public Writing
 
-{{< cv publications type="public" >}}
+{{< cv publications type="public" style="apa" >}}
 
-## Talks and Workshops
+## Invited Talks and Workshops
 
 {{< cv talks >}}
+
+## Teaching
+
+{{< cv teaching >}}
 
 ## Software
 
 {{< cv software >}}
 
+## Professional Service
+
+{{< cv lines src="service" >}}
+
 ## Media Coverage
 
 {{< cv media >}}
-
-## Skills and Professional Service
-
-{{< cv skills >}}
-
-{{< cv lines src="service" >}}

@@ -5,12 +5,12 @@
 #   short: label on the web page's header buttons (defaults to label)
 #   html_only: true -> web page only;  pdf_only: true -> PDF only
 # ---------------------------------------------------------------
-name: "Matthew B. Jané"
-headline: "Forensic Meta-Scientist · PhD Candidate, Quantitative Psychology and Neuroscience"
+name: "Matthew B. Jané, PhD"
+headline: "PhD in Quantitative Methods in Biobehavioral Sciences"
 summary: >
   Forensic meta-scientist who detects fabricated data,
   statistical errors, and research misconduct in published medical and clinical
-  research. PhD candidate in Quantitative Psychology and Neuroscience at the University of
+  research. PhD in Quantitative Methods in Biobehavioral Sciences from the University of
   Connecticut with expertise in meta-analysis and
   evidence synthesis. Creator of Audit Clinical Evidence (ACE), which audits
   published clinical trials for research integrity violations.
@@ -23,6 +23,7 @@ contact:
     short: "Email"
     url: "mailto:matthew.jane@uconn.edu"
     icon: envelope
+    pdf_only: true          # not shown on the CV web page (the homepage has the Email link)
   - label: "ORCID 0000-0002-3121-7769"
     short: "ORCID"
     url: "https://orcid.org/0000-0002-3121-7769"

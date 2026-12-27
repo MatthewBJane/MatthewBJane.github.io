@@ -30,7 +30,7 @@ local function preprocess(text)
   local out = {}
   for line in (text .. "\n"):gmatch("(.-)\n") do
     if line:match("^%s*%-?%s*authors%s*:") then
-      local double = line:match(':%s*"') ~= nil
+      local double = line:match(':%s*%[?%s*"') ~= nil
       local bs = double and "\\\\" or "\\"
       local key, value = line:match("^(.-authors%s*:)(.*)$")
       value = value:gsub("%*", bs .. "*")
@@ -148,7 +148,8 @@ local function cat(...)
   return r
 end
 
-local function ends_punct(v) local s = str(v) or "" return s:match("[%.%?!]$") ~= nil end
+-- true if the text already ends in . ? or !, also inside a closing quote
+local function ends_punct(v) local s = (str(v) or ""):gsub("”$", ""):gsub('"$', "") return s:match("[%.%?!]$") ~= nil end
 local function tex(s) return pandoc.RawInline("latex", s) end
 local function texb(s) return pandoc.RawBlock("latex", s) end
 local function span(x, cls) return pandoc.Span(inl(x), pandoc.Attr("", { cls })) end
@@ -359,6 +360,7 @@ function S.education()
     if has(e.gpa) then sub = cat(sub, " · GPA: ", inl(e.gpa)) end
     local extra = {}
     if has(e.thesis) then table.insert(extra, pandoc.Para({ pandoc.Emph(inl(e.thesis)) })) end
+    if has(e.defense) then table.insert(extra, pandoc.Para(inl(e.defense))) end
     table.insert(extra, bullets(e.details))
     out:extend(entry(title, e.dates, sub, extra))
   end
@@ -470,6 +472,9 @@ function S.certifications(kwargs)
   return out
 end
 
+-- TEACHING: dated entries from cv/teaching.yml
+function S.teaching() return S.certifications({ src = "teaching" }) end
+
 function S.skills() return S.lines({ src = "skills" }) end
 
 -- talks as one brief "Category: items" line, e.g. for a two-page resume:
@@ -492,20 +497,15 @@ function S.talkline(kwargs)
   return pandoc.Blocks({ pandoc.Plain(cat(tex("\\cvskill{"), label, tex("}{"), items, tex("}"))) })
 end
 
--- MEDIA COVERAGE, in the publication style: Author (Year) Title. *Outlet*. Note. URL.
+-- MEDIA COVERAGE, in the publication style: Author (Year). Title. *Outlet*. Note. URL.
 function S.media()
   local m = read_yaml("media"); if not m then return {} end
   local items = {}
   for _, e in ipairs(m.entries or {}) do
-    -- with an author: Author (Year) Title.   without one: Title (Year).
-    local c
-    if has(e.author) then
-      c = cat(inl(e.author), " (", inl(e.year), ") ", inl(e.title))
-      if not ends_punct(e.title) then c:insert(pandoc.Str(".")) end
-    else
-      c = cat(inl(e.title), " (", inl(e.year), ").")
-    end
-    c:extend(cat(" ", pandoc.Emph(inl(e.outlet)), "."))
+    -- without an author, the outlet takes the author's place
+    local c = cat(inl(has(e.author) and e.author or e.outlet), has(e.author) and " (" or ". (", inl(e.year), "). ", inl(e.title))
+    if not ends_punct(e.title) then c:insert(pandoc.Str(".")) end
+    if has(e.author) then c:extend(cat(" ", pandoc.Emph(inl(e.outlet)), ".")) end
     if has(e.note) then
       c:extend(cat(" ", inl(e.note)))
       if not ends_punct(e.note) then c:insert(pandoc.Str(".")) end
@@ -533,7 +533,44 @@ function S.pubnote()
   return {}
 end
 
--- ACE reference style: Surname, Surname (Year) Title. *Venue*. DOI: 10.xxxx.
+-- Authors from a list of "Surname, I. I." strings (* = equal contribution).
+-- full: "Surname, I. I., & Surname, I. I."   short: "Surname, Surname"
+-- A plain string (the older format) is printed as written.
+local function author_inlines(a, full)
+  if ptype(a) ~= "List" then return inl(a) end
+  local out = pandoc.Inlines({})
+  for i, x in ipairs(a) do
+    local s = str(x)
+    local star = s:match("%*$") and "*" or ""
+    local name = s:gsub("%*$", "")
+    local surname = name:match("^([^,]+)") or name
+    if i > 1 then
+      out:insert(pandoc.Str(","))
+      out:insert(pandoc.Space())
+      if full and i == #a then out:insert(pandoc.Str("&")); out:insert(pandoc.Space()) end
+    end
+    local shown = pandoc.Inlines((full and name or surname) .. star)
+    if surname == MY_SURNAME then out:insert(pandoc.Strong(shown)) else out:extend(shown) end
+  end
+  return out
+end
+
+-- Full APA reference (style="apa"):
+-- Surname, I. I. (Year). Title [Bracket]. Source. https://doi.org/...
+local function apa_reference(e)
+  local a = author_inlines(e.authors, true)
+  local c = cat(a, " (", inl(e.date or e.year), "). ")
+  if has(e.title_italic) and str(e.title_italic) == "true" then c:insert(pandoc.Emph(inl(e.title)))
+  else c:extend(inl(e.title)) end
+  if has(e.bracket) then c:extend(cat(" [", inl(e.bracket), "]")) end
+  if has(e.bracket) or not ends_punct(e.title) then c:insert(pandoc.Str(".")) end
+  if has(e.source) then c:extend(cat(" ", inl(e.source))) end
+  local u = has(e.doi) and ("https://doi.org/" .. str(e.doi)) or (has(e.url) and abs_url(str(e.url))) or nil
+  if u then c:extend(cat(" ", pandoc.Link(u, u))) end
+  return c
+end
+
+-- Short reference style (default): Surname, Surname (Year) Title. *Venue*. DOI: 10.xxxx.
 function S.publications(kwargs)
   local m = read_yaml("publications"); if not m then return {} end
   -- type="article" or several: type="book,public"
@@ -544,11 +581,14 @@ function S.publications(kwargs)
   end
   -- selected="true": only entries marked `selected: true` (homepage list)
   local only_selected = kwargs and has(kwargs["selected"]) and str(kwargs["selected"]) == "true"
+  local apa = kwargs and has(kwargs["style"]) and str(kwargs["style"]) == "apa"
   local items = {}
   for _, e in ipairs(m.entries or {}) do
-    if (want == nil or want[str(e.type)])
+    if apa and (want == nil or want[str(e.type)]) then
+      table.insert(items, { apa_reference(e), link_row(e.links) })
+    elseif (want == nil or want[str(e.type)])
        and (not only_selected or (e.selected ~= nil and str(e.selected) == "true")) then
-      local c = cat(inl(e.authors), " (", inl(e.year), ") ", inl(e.title))
+      local c = cat(author_inlines(e.authors, false), " (", inl(e.year), ") ", inl(e.title))
       if not ends_punct(e.title) then c:insert(pandoc.Str(".")) end
       if has(e.venue) then
         c:extend(cat(" ", pandoc.Emph(inl(e.venue))))

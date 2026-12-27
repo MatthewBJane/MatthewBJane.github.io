@@ -8,27 +8,26 @@
 #   gpa:     optional, e.g. "3.94"
 #   advisor: optional, e.g. "Dr. Blair Johnson"
 #   thesis:  optional dissertation or thesis title (shown on its own line)
+#   defense: optional line under the thesis, e.g. the defense date
 #   details: list of bullet points (optional)
 # ---------------------------------------------------------------
 entries:
   - degree: "Ph.D."
-    field: "Quantitative Psychology and Neuroscience"
+    field: "Quantitative Methods in Biobehavioral Sciences"
     school: "University of Connecticut"
-    dates: "Sep 2022 – Present"
-    gpa: "3.94"
-    advisor: "Dr. Blair Johnson"
+    dates: "Sep 2022 – Dec 2026"
+    advisor: "Dr. Blair T. Johnson"
     thesis: "Dissertation: Correcting bias in meta-analysis: Comparing Rubin's effect size surface to Hunter and Schmidt's study-level correction procedures"
+    defense: "Dissertation defense passed Nov 20, 2026"
 
   - degree: "M.S."
     field: "Behavioral Neuroscience"
     school: "University of Connecticut"
     dates: "Jan 2021 – Aug 2022"
-    gpa: "3.97"
-    advisor: "Dr. Heather Read"
+    advisor: "Dr. Heather L. Read"
 
   - degree: "B.S."
     field: "Computational Neuroscience"
     school: "University of Connecticut"
     dates: "Aug 2016 – Dec 2020"
-    gpa: "3.14"
-    advisor: "Dr. James Chrobak"
+    advisor: "Dr. James J. Chrobak"

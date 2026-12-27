@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------
 # EXPERIENCE: newest first, in two lists.
 #   professional:  shown under "Professional Experience"
-#   additional:    shown under "Additional Experience"
+#   additional:    shown under "Other Experience"
 # Fields for each entry:
 #   id:            short key, used by the private (local) CV to add hours,
 #                  salary, and supervisor details that stay off the website
@@ -28,9 +28,8 @@ professional:
     location: "Storrs, CT"
     dates: "Jan 2021 – Aug 2025"
     details:
-      - "Systematic Health Action Research Program (2022–2025; Dr. Blair Johnson): meta-analysis of health research."
-      - "Sensory Perception and Neuroscience Laboratory (2020–2022; Drs. Read and Chrobak): experiments and data analysis."
-      - "Teaching assistant: Principles of Psychological Research; Sensory Neuroscience Laboratory."
+      - "Systematic Health Action Research Program (2022–2025; Dr. Blair T. Johnson): developing statistical methods and conducting meta-analyses for health research."
+      - "Sensory Perception and Neuroscience Laboratory (2020–2022; Drs. Read and Chrobak): data analysis and computation of animal experiments in auditory perception."
 
 additional:
   - id: ace

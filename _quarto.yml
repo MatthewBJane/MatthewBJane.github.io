@@ -5,6 +5,7 @@ project:
     - scripts/cache_bust.py   # version tags on our CSS/JS so returning visitors get fresh files
   resources:
     - CNAME   # keeps the custom domain (matthewbjane.com) when docs/ is rebuilt
+    - "/CV.pdf"   # the public CV, a finished PDF (replace the file to update it)
     - "/images/social-card.png"
     - "/images/logo/logo-black.png"
     - "/images/logo/logo-white.png"
