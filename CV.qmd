@@ -1,6 +1,10 @@
 ---
-title: "Matthew B. Jané"
-pagetitle: "CV – Matthew B. Jané"
+title: "Matthew B. Jané, PhD"
+pagetitle: "CV"   # the site title is added after it: CV – Matthew B. Jané, PhD
+open-graph:
+  title: "CV – Matthew B. Jané, PhD"
+twitter-card:
+  title: "CV – Matthew B. Jané, PhD"
 body-classes: cv-page      # the web page draws its own header (cv hero)
 format:
   html:

@@ -1,5 +1,5 @@
 ---
-title: "Matthew B. Jané"
+title: "Matthew B. Jané, PhD"
 # Link-preview text only (og:description); the page draws its own header.
 description: "PhD in Quantitative Methods in Biobehavioral Sciences from the University of Connecticut. Forensic meta-science and statistical methods for meta-analysis."
 toc: false
@@ -17,7 +17,7 @@ body-classes: homepage
 
 ```{=html}
 <div class="mbj-logo" role="img" aria-label="MJ logo over a histogram">
-  <h1 class="mbj-visually-hidden">Matthew B. Jané</h1>
+  <h1 class="mbj-visually-hidden">Matthew B. Jané, PhD</h1>
 </div>
 ```
 

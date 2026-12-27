@@ -9,7 +9,7 @@
   {
     "objectID": "CV.html",
     "href": "CV.html",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "",
     "text": "PhD in Quantitative Methods in Biobehavioral Sciences\n\n\nForensic meta-scientist who detects fabricated data, statistical errors, and research misconduct in published medical and clinical research. PhD in Quantitative Methods in Biobehavioral Sciences from the University of Connecticut with expertise in meta-analysis and evidence synthesis. Creator of Audit Clinical Evidence (ACE), which audits published clinical trials for research integrity violations.\n\n\nORCID Scholar GitHub LinkedIn Bluesky"
   },
@@ -23,7 +23,7 @@
   {
     "objectID": "CV.html#education",
     "href": "CV.html#education",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Education",
     "text": "Education\n\n\nPh.D., Quantitative Methods in Biobehavioral SciencesSep 2022 – Dec 2026\n\n\nUniversity of Connecticut · Advisor: Dr. Blair T. Johnson\n\nDissertation: Correcting bias in meta-analysis: Comparing Rubin’s effect size surface to Hunter and Schmidt’s study-level correction procedures\nDissertation defense passed Nov 20, 2026\n\n\n\nM.S., Behavioral NeuroscienceJan 2021 – Aug 2022\n\n\nUniversity of Connecticut · Advisor: Dr. Heather L. Read\n\n\n\n\nB.S., Computational NeuroscienceAug 2016 – Dec 2020\n\n\nUniversity of Connecticut · Advisor: Dr. James J. Chrobak"
   },
@@ -37,7 +37,7 @@
   {
     "objectID": "CV.html#publications",
     "href": "CV.html#publications",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Publications",
     "text": "Publications\n* Equal contribution.\n\nArticles, Chapters, and Preprints\n\n\nJohnson, B. T., Simon, T. J., Li, C., Rokos, E. K., Martinez-Berman, L., Jané, M. B., Tsai, S. S., & Loucks, E. B. (2026). Mindfulness-based stress reduction interventions and cortisol regulation: A systematic review and meta-analysis. Health Psychology. Advance online publication. https://doi.org/10.1037/hea0001636\nJané, M. B. (2026). posc: Probability of outcome superiority curves in R. Submitted to Journal of Statistical Software.\nJohnson, B. T., Jané, M. B., Curley, C. M., Li, C., & Martinez-Berman, L. (2025). Methodological quality in health psychology research. In K. Brown, C. Cheng, M. S. Hagger, K. Hamilton, & S. R. Sutton (Eds.), The Sage handbook of health psychology: Vol. 2. Issues, debates and applications of health psychology (2nd ed., pp. 24–55). Sage. https://doi.org/10.4135/9781529674743.n4\nJané, M. B.*, Heathers, J.*, & Grimes, D. R.* (2025). Major flaws in Taylor et al.’s (2025) meta-analysis on fluoride exposure and children’s IQ scores. OSF Preprints. Under review at Meta-Psychology. https://doi.org/10.31219/osf.io/zhm54_v3\nJané, M. B., Reinstein, D., & Capitan, T. (2025). Evaluation summary and metrics: “Meaningfully reducing consumption of meat and animal products is an unsolved problem: A meta-analysis.” The Unjournal. https://doi.org/10.21428/d28e8e57.808d24c9\nJané, M. B., Harlow, T. J., Khu, E. C., Shah, S., Gould, A. T., Veiner, E., Kuo, Y.-J., Hsu, C.-W., & Johnson, B. T. (2024). Extracting pre-post correlations for meta-analyses of repeated measures designs. OSF Preprints. https://doi.org/10.17605/osf.io/hzj4d\nHarlow, T. J.*, Jané, M. B.*, Read, H. L., & Chrobak, J. J. (2023). Memory retention following acoustic stimulation in slow-wave sleep: A meta-analytic review of replicability and measurement quality. Frontiers in Sleep, 2, 1082253. https://doi.org/10.3389/frsle.2023.1082253\nJané, M. B., Pisupati, S., Smith, K. E., Castro-Tonelli, L., Melo-Thomas, L., Schwarting, R. K. W., Wöhr, M., Chrobak, J. J., & Read, H. L. (2022). Correlations across timing cues in natural vocalizations predict biases in judging synthetic sound burst durations. bioRxiv. https://doi.org/10.1101/2022.05.29.493898\n\n\n\n\nOpen Educational Resources\n\n\nJané, M. B., Xiao, Q., Yeung, S. K., Azevedo, F., Ben-Shachar, M. S., Caldwell, A. R., Cousineau, D., Dunleavy, D. J., Elsherif, M. M., Harlow, T. J., Johnson, B. T., Moreau, D., Riesthuis, P., Röseler, L., Steele, J., Vieira, F. F., Zloteanu, M., & Feldman, G. (2024). Guide to effect sizes and confidence intervals [Living open guide]. OSF. https://doi.org/10.17605/osf.io/d8c4g\n\n\n\n\nPublic Writing\n\n\nMeyerowitz-Katz, G., & Jané, M. B. (2024, November 7). Governments are pushing teen social media bans – but behind the scenes is a messy fight over science. The Conversation. https://doi.org/10.64628/aa.waggh46ca"
   },
@@ -51,14 +51,14 @@
   {
     "objectID": "CV.html#software",
     "href": "CV.html#software",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Software",
     "text": "Software\n\n\nThemePark R package Popular-culture styled ggplot themes, featured on R Weekly and FlowingData. github.com/MatthewBJane/theme_park\nposc R package Computes, plots, and compares probability of outcome superiority curves from a correlation, a linear model, or raw data. Companion paper submitted to Journal of Statistical Software. github.com/MatthewBJane/posc\nOpenSynthesis Database A catalog of publicly available meta-analytic databases. matthewbjane.com/opensynthesis/\nInteractive Simulators Web apps Browser-based simulators for teaching and research on effect sizes and bias.\n\nArtifact Simulator: How measurement error, range restriction, dichotomization, misclassification, and selection bias distort correlations, standardized mean differences, odds ratios, and risk ratios. matthewbjane.com/artifact-simulator.html\nClinical Trial Simulator: How non-adherence, attrition, measurement error, unblinded assessment, and failed allocation concealment bias randomized trial estimates. matthewbjane.com/trial-simulator.html\nPOSC Simulator: Interactive probability of outcome superiority curves. matthewbjane.com/posc-simulator.html"
   },
   {
     "objectID": "CV.html#media-coverage",
     "href": "CV.html#media-coverage",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Media Coverage",
     "text": "Media Coverage\n\n\nMeyerowitz-Katz, G. (2026). How do we deal with seriously problematic research? Medium. On Audit Clinical Evidence (ACE), the clinical trial auditing project. gidmk.medium.com.\nRitchie, S., & Chivers, T. (2025). Jonathan Haidt vs. social media. Science Fictions (podcast). On the Haidt–Jané debate over the social media reduction meta-analysis. sciencefictionspod.substack.com.\nGood Science Project. (2025). The research on fluoride and IQ. On the fluoride–IQ critique. goodscienceproject.org.\nReinstein, D. (2025). Can we do useful meta-analysis? Unjournal evaluations of “Meaningfully reducing consumption of meat and animal products is an unsolved problem.” Effective Altruism Forum. Discusses Jané’s Unjournal evaluation. forum.effectivealtruism.org.\nSteier, J. (2025). Fighting for the F word: Defending fluoride against fear and faulty science. Unbiased Science. On the fluoride–IQ critique. theunbiasedscipod.substack.com.\nRausch, Z., & Haidt, J. (2024). The fundamental flaws of the only meta-analysis of social media reduction experiments (and why it matters), part 2. After Babel. Response to Jané’s critique of their re-analysis. afterbabel.com.\nLee, S. (2024). Jonathan Haidt started a social-media war. Did he win? The Chronicle of Higher Education. On the Haidt–Jané social media debate. chronicle.com."
   },
@@ -296,21 +296,21 @@
   {
     "objectID": "index.html",
     "href": "index.html",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "",
     "text": "I have a PhD in Quantitative Methods in Biobehavioral Sciences from the University of Connecticut. I work on forensic meta-science, finding statistical errors and fabricated data in published medical and clinical research, and on statistical methods for meta-analysis.\nI also created Audit Clinical Evidence (ACE), which audits published clinical trials for research integrity violations.\n\n  GitHub\n  Scholar\n  ORCID\n  Bluesky\n  X\n  LinkedIn\n  Email\n\n\n  Read the CV\n  PDF"
   },
   {
     "objectID": "index.html#tools",
     "href": "index.html#tools",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Tools",
     "text": "Tools\n\n\n  \n    (a)\n    \n    Web app\n    Artifact Simulator\n    How measurement error, range restriction, dichotomization, misclassification, and selection bias distort effect sizes.\n  \n  \n    (b)\n    \n    Web app\n    Clinical Trial Simulator\n    How non-adherence, attrition, unblinded assessment, and failed allocation concealment bias a randomized trial.\n  \n  \n    (c)\n    \n    Web app\n    POSC Simulator\n    The chance that someone higher on a predictor is also higher on an outcome, for any size of difference.\n  \n  \n    (d)\n    \n    R package\n    posc\n    Probability of outcome superiority curves in R.\n  \n  \n    (e)\n    \n    R package\n    ThemePark\n    Popular-culture styled ggplot themes, featured on R Weekly and FlowingData.\n  \n  \n    (f)\n    \n    Database\n    OpenSynthesis\n    A catalog of publicly available meta-analytic databases.\n  \n\nFigure 1. (a–c) Interactive simulators. (d–f) R packages and a database."
   },
   {
     "objectID": "index.html#papers",
     "href": "index.html#papers",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Papers",
     "text": "Papers\n* Equal contribution.\n\n\nJohnson, Simon, Li, Rokos, Martinez-Berman, Jané, Tsai, Loucks (2026) Mindfulness-based stress reduction interventions and cortisol regulation: A systematic review and meta-analysis. Health Psychology. Advance online publication. DOI: 10.1037/HEA0001636.\nJané (2026) posc: Probability of outcome superiority curves in R. Submitted to Journal of Statistical Software.\nJohnson, Jané, Curley, Li, Martinez-Berman (2025) Methodological quality in health psychology research. The Sage Handbook of Health Psychology. Book chapter. DOI: 10.4135/9781529674743.N4.\nJané*, Heathers*, Grimes* (2025) Major flaws in Taylor et al.’s (2025) meta-analysis on fluoride exposure and children’s IQ scores. OSF Preprints. Under review at Meta-Psychology. DOI: 10.31219/OSF.IO/ZHM54_V3.\nJané, Reinstein, Capitan (2025) Evaluation summary and metrics: “Meaningfully reducing consumption of meat and animal products is an unsolved problem: A meta-analysis.” The Unjournal. DOI: 10.21428/D28E8E57.808D24C9.\nJané, Harlow, Khu, Shah, Gould, Veiner, Kuo, Hsu, Johnson (2024) Extracting pre-post correlations for meta-analyses of repeated measures designs. OSF Preprints. DOI: 10.17605/OSF.IO/HZJ4D.\nJané, Xiao, Yeung, Azevedo, Ben-Shachar, Caldwell, Cousineau, Dunleavy, Elsherif, Harlow, Johnson, Moreau, Riesthuis, Röseler, Steele, Vieira, Zloteanu, Feldman (2024) Guide to effect sizes and confidence intervals. Living open guide. DOI: 10.17605/OSF.IO/D8C4G.\nHarlow*, Jané*, Read, Chrobak (2023) Memory retention following acoustic stimulation in slow-wave sleep: A meta-analytic review of replicability and measurement quality. Frontiers in Sleep. DOI: 10.3389/FRSLE.2023.1082253.\nJané, Pisupati, Smith, Castro-Tonelli, Melo-Thomas, Schwarting, Wöhr, Chrobak, Read (2022) Correlations across timing cues in natural vocalizations predict biases in judging synthetic sound burst durations. bioRxiv. DOI: 10.1101/2022.05.29.493898.\n\n\nPublic writing, talks, and software are in the CV."
   },
@@ -625,42 +625,42 @@
   {
     "objectID": "CV.html#experience",
     "href": "CV.html#experience",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Experience",
     "text": "Experience\n\n\nForensic AnalystAug 2025 – Dec 2025\n\n\nThe Medical Evidence Project, The Center for Scientific Integrity, New York, NY (remote)\n\n\nInvestigated published medical and clinical research for fabricated or falsified data, statistical errors, and misconduct.\nReanalyzed reported statistics and trial data to test internal consistency and plausibility; wrote investigation reports.\n\n\n\n\nGraduate Assistant (Research and Teaching)Jan 2021 – Aug 2025\n\n\nUniversity of Connecticut, Storrs, CT\n\n\nSystematic Health Action Research Program (2022–2025; Dr. Blair T. Johnson): developing statistical methods and conducting meta-analyses for health research.\nSensory Perception and Neuroscience Laboratory (2020–2022; Drs. Read and Chrobak): data analysis and computation of animal experiments in auditory perception."
   },
   {
     "objectID": "CV.html#other-experience",
     "href": "CV.html#other-experience",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Other Experience",
     "text": "Other Experience\n\n\nCreator and Lead AuditorSep 2026 – Present\n\n\nAudit Clinical Evidence (ACE)\n\n\nLead independent audits of published clinical research for statistical errors, data inconsistencies, and integrity violations.\nDirect study identification, statistical analyses, report development, and project standards.\n\n\n\n\nStatistical ConsultantSep 2023 – May 2025\n\n\nSelf-employed\n\n\nStatistical consulting for labs and companies in genetics, agriculture, clinical psychology, and exercise physiology."
   },
   {
     "objectID": "CV.html#skills",
     "href": "CV.html#skills",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Skills",
     "text": "Skills\n\nStatistical methods: Meta-analysis, forensic meta-science, probability, clinical trials, regression, simulation.\n\n\nResearch integrity: Detecting statistical errors, data inconsistencies, and fabricated or manipulated data.\n\n\nProgramming and tools: R, Python, MATLAB, Quarto, LaTeX, Git and GitHub.\n\n\nScience communication: Public writing, social media, workshops, and invited talks."
   },
   {
     "objectID": "CV.html#invited-talks-and-workshops",
     "href": "CV.html#invited-talks-and-workshops",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Invited Talks and Workshops",
     "text": "Invited Talks and Workshops\n\n\nPrinceton University – Detecting errors and fraud in meta-analysis with the help of forensic meta-science2025\n\n\nInvited talk and workshop, Seminar in Advanced Research Methods\n\n\n\n\nPhysalia Courses – Meta-analysis in R2025\n\n\nFour-day workshop\n\n\n\n\nUniversity of South Florida – Meta-analysis and data visualization in R2024\n\n\nTwo one-hour workshops\n\n\n\n\nR Workshops for Ukraine – Meta-analysis in R2024\n\n\nTwo-hour charity workshop"
   },
   {
     "objectID": "CV.html#teaching",
     "href": "CV.html#teaching",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Teaching",
     "text": "Teaching\n\n\nPrinciples of Research in Psychology2022 – 2024\n\n\nUniversity of Connecticut · Teaching assistant, six semesters\n\n\n\n\nSensory Neuroscience Laboratory2021 – 2022\n\n\nUniversity of Connecticut · Teaching assistant, two semesters"
   },
   {
     "objectID": "CV.html#professional-service",
     "href": "CV.html#professional-service",
-    "title": "Matthew B. Jané",
+    "title": "Matthew B. Jané, PhD",
     "section": "Professional Service",
     "text": "Professional Service\n\nPeer review: Psychological Bulletin, Collabra: Psychology, British Journal of Psychology, The Unjournal.\n\n\nMemberships: Science Integrity Alliance."
   }

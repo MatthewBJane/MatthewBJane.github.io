@@ -14,7 +14,7 @@ project:
     - "/images/logo/ace-navbar.png"
 
 website:
-  title: "Matthew B. Jané"
+  title: "Matthew B. Jané, PhD"
   site-url: https://matthewbjane.com
   description: "Matthew B. Jané, PhD in Quantitative Methods in Biobehavioral Sciences from the University of Connecticut. Statistical methods for meta-analysis, and detecting errors and fraud in published research."
   favicon: "/images/favicon.png"
