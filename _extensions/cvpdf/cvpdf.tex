@@ -1,10 +1,15 @@
 % ---------------------------------------------------------------
 % cvpdf: PDF layout for the CV.
-% A restrained, professional layout: Roboto throughout, a deep-teal accent
-% for section labels and bullets, hairline rules, dates right-aligned in grey,
-% the organization in grey italics on the line below each title, and
-% bulleted references with a hanging indent.
-% The \cv... macros are emitted by _extensions/cv/cv.lua.
+% A plain academic layout set in Source Serif 4, the website's typeface:
+% black text, one weight of emphasis, small-caps section headings over a
+% hairline, dates right-aligned, organizations in italics, and references
+% with a hanging indent. No colour, no logo, no page limit.
+% Fonts are bundled in fonts/ (SIL Open Font License; see OFL.txt and
+% SourceSerif4-LICENSE.md). SmText is the optical size cut for 8-11 pt
+% text; Display is used for the name.
+% The \cv... macros are emitted by _extensions/cv/cv.lua. The private
+% resume (_private/CV-local.qmd) uses the same file; it can still override
+% \cvdoclabel, \cvnamesuffix and \cvleadbar in its front matter.
 % ---------------------------------------------------------------
 \usepackage{xcolor}
 \usepackage{geometry}
@@ -18,122 +23,123 @@
 \usepackage{eso-pic}
 \usepackage{framed}
 
-\geometry{letterpaper, left=0.7in, right=0.7in, top=0.55in, bottom=0.65in, footskip=0.3in}
+\geometry{letterpaper, left=1in, right=1in, top=0.8in, bottom=0.85in, footskip=0.4in}
 
-% ---- colours ----
-\definecolor{cvink}{HTML}{1A1F24}    % body text
-\definecolor{cvgrey}{HTML}{55606B}   % organizations, descriptions
-\definecolor{cvmuted}{HTML}{8A949E}  % footer, separators
-\definecolor{cvrule}{HTML}{C9D0D6}   % hairlines
-\definecolor{cvaccent}{HTML}{0B6E82} % section labels, bullets (deep teal)
-\definecolor{cvlink}{HTML}{0B6E82}
+% ---- colours: near-black text, one grey for secondary lines ----
+\definecolor{cvink}{HTML}{1A1A1A}    % body text
+\definecolor{cvgrey}{HTML}{505050}   % organizations, dates, descriptions
+\definecolor{cvmuted}{HTML}{6E6E6E}  % footer
+\definecolor{cvrule}{HTML}{8C8C8C}   % hairlines
+\definecolor{cvaccent}{HTML}{1A1A1A} % kept for compatibility (was the teal accent)
+\definecolor{cvlink}{HTML}{1A1A1A}   % links print as ordinary text
 
 % ---- fonts (bundled with this extension; OFL) ----
-\setmainfont{Roboto}[
-  Path=_extensions/cvpdf/fonts/, Extension=.ttf, Scale=0.91,
-  UprightFont=*-Regular, BoldFont=*-Bold,
-  ItalicFont=*-Italic, BoldItalicFont=*-BoldItalic]
-\setsansfont{Roboto}[
-  Path=_extensions/cvpdf/fonts/, Extension=.ttf, Scale=0.91,
-  UprightFont=*-Regular, BoldFont=*-Bold,
-  ItalicFont=*-Italic, BoldItalicFont=*-BoldItalic]
-\setmonofont{RobotoMono}[
-  Path=_extensions/cvpdf/fonts/, Extension=.ttf, Scale=0.87,
-  UprightFont=*-Regular, BoldFont=*-Bold, ItalicFont=*-Italic]
+\setmainfont{SourceSerif4SmText}[
+  Path=_extensions/cvpdf/fonts/, Extension=.otf,
+  UprightFont=*-Regular, ItalicFont=*-It,
+  BoldFont=*-Semibold, BoldItalicFont=*-SemiboldIt,
+  Numbers={Lining,Proportional}]
+\setsansfont{SourceSerif4SmText}[
+  Path=_extensions/cvpdf/fonts/, Extension=.otf,
+  UprightFont=*-Regular, ItalicFont=*-It,
+  BoldFont=*-Semibold, BoldItalicFont=*-SemiboldIt]
+\newfontfamily\cvnamefont{SourceSerif4Display-Semibold}[
+  Path=_extensions/cvpdf/fonts/, Extension=.otf]
+\setmonofont{SourceSerif4SmText}[
+  Path=_extensions/cvpdf/fonts/, Extension=.otf,
+  UprightFont=*-Regular, ItalicFont=*-It, BoldFont=*-Semibold]
 
 \color{cvink}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{1pt}
 \raggedright
-\linespread{1.03}
+\linespread{1.08}
+\frenchspacing
 
-% ---- footer: name on the left, page x of y on the right ----
-% document label (kicker above the name, and the footer) and the summary's side
-% bar. A document can override them in its front matter with header-includes,
-% e.g. the private resume: \def\cvdoclabel{Resume}
+% ---- labels a document can override (the private resume does) ----
 \providecommand{\cvdoclabel}{Curriculum Vitae}
-\providecommand{\cvleadbar}{{\color{cvaccent}\vrule width 2.2pt}}
-% optional text after the name, same size but not bold (e.g. \def\cvnamesuffix{PhD Candidate})
+\providecommand{\cvleadbar}{}
 \providecommand{\cvnamesuffix}{}
 
+% month and year the PDF was built, for the footer
+\newcommand{\cvupdated}{\ifcase\month\or January\or February\or March\or April\or May\or June\or
+  July\or August\or September\or October\or November\or December\fi\ \the\year}
+
+% ---- footer: name and label on the left, page x of y on the right ----
 \makeatletter
 \fancypagestyle{cv}{%
   \fancyhf{}%
   \renewcommand\headrulewidth{0pt}%
   \renewcommand\footrulewidth{0pt}%
-  \fancyfoot[L]{{\scriptsize\color{cvmuted}\@title\ \textperiodcentered\ \cvdoclabel}}%
-  \fancyfoot[R]{{\scriptsize\color{cvmuted}Page \thepage\ of \pageref*{LastPage}}}}
+  \fancyfoot[L]{{\footnotesize\color{cvmuted}\@title, \cvdoclabel, \cvupdated}}%
+  \fancyfoot[R]{{\footnotesize\color{cvmuted}\thepage\ of \pageref*{LastPage}}}}
 \fancypagestyle{plain}{\pagestyle{cv}}
 \pagestyle{cv}
 
-% ---- header: small kicker, name, roles, contact line, then a full-width rule ----
+% ---- header: the name, centred, then the roles and contact lines ----
 \renewcommand{\maketitle}{%
-  {\scriptsize\bfseries\color{cvmuted}\addfontfeatures{LetterSpace=14}\MakeUppercase{\cvdoclabel}\par}%
-  \vspace{3pt}%
-  {\fontsize{24}{28}\selectfont{\bfseries\color{cvink}\@title}%
-   \ifx\cvnamesuffix\empty\else{\hspace{0.4em}{\color{cvmuted}\textbar}\hspace{0.4em}\color{cvink}\cvnamesuffix}\fi\par}%
-  \vspace{2pt}}
+  {\centering\cvnamefont\fontsize{22}{26}\selectfont\@title
+   \ifx\cvnamesuffix\empty\else{\normalfont\fontsize{14}{26}\selectfont\color{cvgrey}\hspace{0.5em}\cvnamesuffix}\fi\par}%
+  \vspace{5pt}}
 \makeatother
 
-% roles line: "A \cvdot B \cvdot C" (the cv extension splits the headline on "·")
-\newcommand{\cvdot}{\hspace{0.45em}{\color{cvaccent}\textbullet}\hspace{0.45em}}
-% with a corner logo, the roles and contact lines wrap short of it
-\newlength{\cvheadw}\AtBeginDocument{\setlength{\cvheadw}{\linewidth}}   % full width unless a logo is set
+% roles line: "A, B" (the cv extension splits the headline on "·")
+\newcommand{\cvdot}{\unskip,\ }
+\newlength{\cvheadw}\AtBeginDocument{\setlength{\cvheadw}{\linewidth}}
 \newcommand{\cvheadline}[1]{%
-  \noindent\parbox[t]{\cvheadw}{\raggedright\small\bfseries\color{cvgrey}#1\strut}\par\vspace{4pt}}
+  {\centering\normalsize\itshape\color{cvink}#1\par}\vspace{3pt}}
 % separator between contact items; disappears if the line breaks there
-\newcommand{\cvsep}{\discretionary{}{}{\mbox{\hspace{0.5em}\textcolor{cvrule}{\textbar}\hspace{0.5em}}}}
-\newcommand{\cvcontact}[1]{\noindent\parbox[t]{\cvheadw}{\raggedright\footnotesize\color{cvgrey}#1\strut}\par\vspace{6pt}%
-  {\color{cvaccent}\rule{\linewidth}{1.2pt}}\par\vspace{2pt}}
+\newcommand{\cvsep}{\discretionary{}{}{\mbox{\hspace{0.55em}\textcolor{cvrule}{|}\hspace{0.55em}}}}
+\newcommand{\cvcontact}[1]{%
+  {\centering\small\color{cvgrey}#1\par}\vspace{4pt}}
 
-% logo in the top-right corner of the first page, aligned with the top margin
-\newlength{\cvlogoh}\setlength{\cvlogoh}{0.62in}
-\newcommand{\cvlogo}[1]{%
-  \setlength{\cvheadw}{\dimexpr\linewidth-\cvlogoh-1.2em\relax}%
-  \AddToShipoutPictureFG*{\AtPageUpperLeft{%
-    \put(\LenToUnit{\dimexpr\paperwidth-0.7in-\cvlogoh\relax},\LenToUnit{\dimexpr-0.55in-\cvlogoh\relax}){%
-      \includegraphics[height=\cvlogoh]{#1}}}}}
+% corner logo: accepted but not drawn, to keep the CV plain
+\newcommand{\cvlogo}[1]{}
 
-% summary as a lead paragraph with an accent bar on the left
+% lead paragraph (the CV leaves it out; the resume uses it)
 \newenvironment{cvlead}{%
   \par\vspace{4pt}%
-  \def\FrameCommand{\cvleadbar\hspace{9pt}}%
+  \def\FrameCommand{\cvleadbar\hspace{\ifx\cvleadbar\empty0pt\else9pt\fi}}%
   \MakeFramed{\advance\hsize-\width\FrameRestore}%
-  \linespread{1.12}\selectfont\color{cvink}}%
+  \color{cvink}}%
   {\par\endMakeFramed\vspace{2pt}}
 
 % ---- section headings ----
-% ## : small uppercase letterspaced label in the accent colour, hairline below
-\newcommand{\cvhair}{\par\vspace{-0.6ex}{\color{cvrule}\rule{\linewidth}{0.5pt}}\par}
-\titleformat{\subsection}{\needspace{5\baselineskip}\bfseries\normalsize\color{cvaccent}}{}{0em}
-  {\addfontfeatures{LetterSpace=8}\MakeUppercase}[\cvhair]
-\titlespacing*{\subsection}{0pt}{7pt plus 2pt minus 2pt}{2pt}
-% ### : bold italic sub-label
-\titleformat{\subsubsection}{\needspace{4\baselineskip}\bfseries\itshape\small\color{cvink}}{}{0em}{}
-\titlespacing*{\subsubsection}{0pt}{3pt plus 1pt}{1pt}
+% ## : small caps, letterspaced a little, with a hairline under it
+\newcommand{\cvhair}{\par\vspace{-0.9ex}{\color{cvrule}\rule{\linewidth}{0.4pt}}\par}
+\titleformat{\subsection}{\needspace{5\baselineskip}\normalfont\large\color{cvink}}{}{0em}
+  {\addfontfeatures{Letters=SmallCaps, LetterSpace=5}\MakeLowercase}[\cvhair]
+\titlespacing*{\subsection}{0pt}{14pt plus 3pt minus 2pt}{3pt}
+% ### : italic sub-heading
+\titleformat{\subsubsection}{\needspace{4\baselineskip}\normalfont\itshape\normalsize\color{cvink}}{}{0em}{}
+\titlespacing*{\subsubsection}{0pt}{6pt plus 1pt}{2pt}
 
-% ---- lists: small accent bullets ----
-\setlist[itemize]{leftmargin=1.05em, itemsep=0.5pt, parsep=0pt, topsep=1pt, partopsep=0pt,
-  label={\color{cvaccent}\raisebox{0.15ex}{\scriptsize\textbullet}}}
+% ---- lists: plain small bullets ----
+\setlist[itemize]{leftmargin=1.1em, itemsep=1pt, parsep=0pt, topsep=2pt, partopsep=0pt,
+  label={\raisebox{0.1ex}{\scriptsize\textbullet}}}
+\setlist[itemize,2]{leftmargin=1.1em, labelsep=0.45em, itemindent=0pt, itemsep=1pt, topsep=2pt,
+  label={\raisebox{0.1ex}{\scriptsize\textbullet}}}
 
 % ---- CV entries ----
-\newcommand{\cvdate}[1]{{\footnotesize\color{cvgrey}#1}}
+\newcommand{\cvdate}[1]{{\color{cvgrey}#1}}
 % \cventry{title}{dates}{organization}
 % long titles wrap before the date column instead of running into it
 \newlength{\cvdatew}
 \newcommand{\cventry}[3]{%
   \par\needspace{3.2\baselineskip}\settowidth{\cvdatew}{\cvdate{#2}}%
   \noindent\parbox[t]{\dimexpr\linewidth-\cvdatew-1.5em\relax}{\raggedright #1\strut}\hfill\cvdate{#2}\par\nopagebreak
-  \ifblank{#3}{}{{\color{cvgrey}\itshape #3}\par\nopagebreak}}
-\newcommand{\cvendentry}{\par\vspace{3.5pt}}
-\newcommand{\cvkind}[1]{\hspace{0.45em}{\scriptsize\color{cvaccent}\addfontfeatures{LetterSpace=6}\MakeUppercase{#1}}}
-% references: a bulleted list with a hanging indent
-\newenvironment{cvrefs}{\begin{itemize}[leftmargin=1.05em, itemsep=2pt, topsep=1pt]}{\end{itemize}\vspace{1pt}}
-\newcommand{\cvref}[1]{\par\needspace{2.5\baselineskip}\noindent #1\par\vspace{2pt}}
-\newcommand{\cvlinks}[1]{{\scriptsize #1\par}\vspace{4pt}}
-\newcommand{\cvnote}[1]{{\footnotesize\color{cvgrey}#1\par}\vspace{1pt}}
-\newcommand{\cvextra}[1]{{\footnotesize\color{cvgrey}#1\par}}
-% "Category  items" lines: category in a fixed-width bold column
-\newlength{\cvskillw}\setlength{\cvskillw}{1.55in}
+  \ifblank{#3}{}{{\itshape #3}\par\nopagebreak}}
+\newcommand{\cvendentry}{\par\vspace{6pt}}
+% kind after a name, e.g. "ThemePark (R package)"; cv.lua adds a 0.45em gap after it, cancelled here
+\newcommand{\cvkind}[1]{\unskip\ (\textit{#1})\hspace{-0.45em}\ }
+% references: no bullets, hanging indent, a little air between items
+\newenvironment{cvrefs}{\begin{itemize}[label={}, leftmargin=1.5em, labelsep=0pt, labelwidth=0pt,
+    itemindent=-1.5em, itemsep=4pt, topsep=2pt]}{\end{itemize}\vspace{1pt}}
+\newcommand{\cvref}[1]{\par\needspace{2.5\baselineskip}\noindent #1\par\vspace{3pt}}
+\newcommand{\cvlinks}[1]{{\small #1\par}\vspace{4pt}}
+\newcommand{\cvnote}[1]{{\small\color{cvgrey}#1\par}\vspace{3pt}}
+\newcommand{\cvextra}[1]{{\color{cvgrey}#1\par}}
+% "Category  items" lines: category in a fixed-width column
+\newlength{\cvskillw}\setlength{\cvskillw}{1.6in}
 \newcommand{\cvskill}[2]{\par\noindent\hangindent=\cvskillw\hangafter=1%
-  \makebox[\cvskillw][l]{\textbf{#1}}#2\par\vspace{1.5pt}}
+  \makebox[\cvskillw][l]{\textit{#1}}#2\par\vspace{3pt}}
