@@ -793,6 +793,25 @@ main .badge.rounded-pill {
   color: var(--mbj-ink) !important;
 }
 
+/* the sidebar's download link (CV page): follows the reader down the page */
+#quarto-margin-sidebar .quarto-other-links ul { margin: 0; padding: 0; border: 0; list-style: none; }
+#quarto-margin-sidebar .quarto-other-links li { margin: 0; padding: 0; border: 0; }
+#quarto-margin-sidebar .quarto-other-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.95rem !important;
+  border: 1px solid var(--mbj-accent) !important;
+  background: var(--mbj-accent-wash);
+  font-family: var(--mbj-mono);
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--mbj-text) !important;
+  text-decoration: none !important;
+}
+#quarto-margin-sidebar .quarto-other-links a:hover { background: var(--mbj-accent); color: #16191c !important; }
+
 /* fold-in right panel for narrow screens (button added by the script in _quarto.yml) */
 /* ---------------------------------------------------------
    FOLD-IN RIGHT PANEL (narrow screens)
@@ -1436,11 +1455,47 @@ main .cv-hero a.mbj-badge.cv-hero-link {
 }
 main .cv-hero a.mbj-badge.cv-hero-link:hover { color: var(--mbj-text) !important; text-decoration: underline !important; }
 main .cv-hero a.mbj-badge.cv-hero-link .bi { font-size: 0.95rem; }
-main .cv-hero a.mbj-badge.cv-hero-pdf {
-  padding: 0.34rem 0.72rem !important;
-  border: 1px solid var(--mbj-accent) !important;
-  background: var(--mbj-accent-wash) !important;
-  color: var(--mbj-text) !important;
+/* download button: solid accent, slanted like the navbar's bars */
+.cv-hero .cv-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+}
+.cv-hero .cv-top > p { margin: 0; }
+main .cv-hero a.btn.cv-pdf-btn {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 0 0.5rem 1.1rem;
+  padding: 0.95rem 1.7rem !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #16191c !important;
+  font-family: var(--mbj-mono);
+  font-size: 1.02rem !important;
+  font-weight: 700 !important;
+  text-decoration: none;
+}
+main .cv-hero a.btn.cv-pdf-btn::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--mbj-accent);
+  transform: skewX(-12deg);
+  transition: box-shadow 0.15s ease;
+}
+main .cv-hero a.btn.cv-pdf-btn:hover::before,
+main .cv-hero a.btn.cv-pdf-btn:focus-visible::before { box-shadow: 0 0 0 3px var(--mbj-bg), 0 0 0 5px var(--mbj-accent); }
+main .cv-hero a.btn.cv-pdf-btn .bi { font-size: 1.15rem; line-height: 1; }
+@media (max-width: 575.98px) {
+  .cv-hero .cv-top > p, .cv-hero .cv-top > a { flex: 1 1 100%; }
+  main .cv-hero a.btn.cv-pdf-btn { display: flex; }
 }
 
 .cv-headline { display: block; margin: -0.2rem 0 0.9rem; font-style: italic; color: var(--mbj-muted); }

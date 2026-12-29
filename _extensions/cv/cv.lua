@@ -323,6 +323,14 @@ function S.hero()
     end
   end
   out:insert(div({ pandoc.Plain(roles) }, "cv-roles"))
+  -- download button, beside the name (under it on phones)
+  if has(m.pdf) then
+    local top = { div(out, "cv-id"), pandoc.Plain({ pandoc.Link({
+      pandoc.RawInline("html", '<i class="bi bi-download" aria-hidden="true"></i>'),
+      pandoc.Span({ pandoc.Str("Download"), pandoc.Space(), pandoc.Str("PDF") }) },
+      str(m.pdf), "", pandoc.Attr("", { "btn", "cv-pdf-btn" })) }) }
+    out = pandoc.Blocks({ div(top, "cv-top") })
+  end
   local v = m.summary
   local lead = ptype(v) == "Blocks" and pandoc.utils.blocks_to_inlines(v) or inl(v)
   out:insert(pandoc.Para(lead))
@@ -338,11 +346,6 @@ function S.hero()
       links:insert(pandoc.Link(label, str(c.url), str(c.label), pandoc.Attr("", { "mbj-badge", "cv-hero-link" })))
       links:insert(pandoc.Space())
     end
-  end
-  if has(m.pdf) then
-    links:insert(pandoc.Link({ pandoc.RawInline("html", '<i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>'),
-      pandoc.Span({ pandoc.Str("Download"), pandoc.Space(), pandoc.Str("PDF") }, pandoc.Attr("", { "cv-link-label" })) },
-      str(m.pdf), "Download this CV as a PDF", pandoc.Attr("", { "mbj-badge", "mbj-badge-accent", "cv-hero-link", "cv-hero-pdf" })))
   end
   out:insert(div({ pandoc.Plain(links) }, "cv-hero-links"))
   return pandoc.Blocks({ div(out, "cv-hero") })
