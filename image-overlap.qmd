@@ -58,6 +58,24 @@ Scientific images sometimes contain the same piece twice, a blot background that
           <div class="as-field-head"><label for="io-gam">Gamma</label><span class="io-val io-gam-v"></span></div>
           <input type="range" id="io-gam" class="io-gam" min="-200" max="200" value="0">
         </div>
+        <div class="as-field">
+          <span class="as-field-label">Show as</span>
+          <div class="as-seg" role="radiogroup" aria-label="Show as">
+            <label><input type="radio" name="io-view" value="gray" checked>Gray</label>
+            <label><input type="radio" name="io-view" value="color">Color</label>
+            <label><input type="radio" name="io-view" value="contours">Lines</label>
+            <label><input type="radio" name="io-view" value="edges">Edges</label>
+          </div>
+        </div>
+        <div class="as-field io-cycles">
+          <div class="as-field-head"><label for="io-cyc">Cycles</label><span class="io-val io-cyc-v"></span></div>
+          <input type="range" id="io-cyc" class="io-cyc" min="1" max="12" value="3">
+        </div>
+        <div class="as-field">
+          <div class="as-field-head"><label for="io-soft">Smoothing</label><span class="io-val io-soft-v"></span></div>
+          <input type="range" id="io-soft" class="io-soft" min="0" max="8" value="0">
+        </div>
+        <div class="io-opt"><span id="io-l6">Equalize</span><label class="as-switch"><input type="checkbox" class="io-equal" aria-labelledby="io-l6"><span>Off</span></label></div>
         <div class="io-opt"><span id="io-l5">Invert</span><label class="as-switch"><input type="checkbox" class="io-neg" aria-labelledby="io-l5"><span>Off</span></label></div>
         <div class="io-lv-btns"><button type="button" class="btn btn-secondary io-auto">Auto</button><button type="button" class="btn btn-secondary io-reset">Reset</button></div>
       </div>
@@ -104,6 +122,7 @@ Scientific images sometimes contain the same piece twice, a blot background that
           <div class="as-seg io-two" role="radiogroup" aria-label="Animation">
             <label><input type="radio" name="io-mode" value="subtract" checked>Subtract</label>
             <label><input type="radio" name="io-mode" value="overlay">Overlay</label>
+            <label><input type="radio" name="io-mode" value="color">Color</label>
           </div>
           <div class="as-actions"><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
         </div>
@@ -133,6 +152,7 @@ Scientific images sometimes contain the same piece twice, a blot background that
 
 - *Subtract* turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.
 - *Overlay* puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.
+- *Color* codes the two pieces so that agreement and disagreement look different. Where both are dark it turns red, and where both are light it turns cyan. Anything dark in only one piece turns white (cyan piece) or black (magenta piece). Inside the matching area, a copy is red and cyan with no black or white rims around its features.
 - *Correlation* is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.
 - *Skip text and plots* limits the search to photos, blots, and other solid panels when the image is a figure on a white page. Without it, repeated labels and axes show up as matches.
 - *Likely harmless matches* are kept out of the results unless you ask to see them. These are repeated text, frames, and plots, the color channels of one microscope field (such as DAPI and the merged image), and magnified insets. The sorting can be wrong, so look through them if you suspect a figure.
@@ -148,7 +168,7 @@ Two blots can have different bands and still share the same background. This is 
 
 - *The outlines* mark the part of the background that is the same in both images. The two can share only part of a background, so the areas outside the outlines matter too.
 - *Tighten black and white points* makes that adjustment in the animation, separately for each image. Only the display changes. Turn it off to see the original grays.
-- *Subtract* and *Overlay* work as they do for duplicates. Where the background is shared, the grain cancels to flat gray or stays still. Everywhere else it stays grainy or flickers.
+- *Subtract*, *Overlay*, and *Color* work as they do for duplicates. Where the background is shared, the grain cancels to flat gray or stays still. Everywhere else it stays grainy or flickers.
 - *Background shared* is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out.
 - *Above chance* compares the best alignment with all the other ways to place one image over the other. The app needs at least 7.5 standard deviations to report a match, and more for flipped or resized images.
 
@@ -186,6 +206,16 @@ Lanes with a dark smear from top to bottom can still pass all of these, and so c
 This tab adjusts an image by hand. Everything at or below the *black point* turns black, everything at or above the *white point* turns white, and the grays in between are spread over the full range. *Gamma* lightens or darkens the middle grays. The shaded part of the histogram is the range that you keep, drawn on a square-root scale so that small counts show.
 
 *Auto* finds the most common gray that has some grain and isn't blank paper, and narrows the range around it, which usually brings out the background of a blot. Look for smooth patches, straight edges, and grain that repeats. JPEG compression adds its own pattern of small squares at this contrast, and those are normal. *Download PNG* saves the adjusted image.
+
+*Show as* changes how the grays are drawn:
+
+- *Color* replaces the grays with a set of colors that repeats, so a difference of one or two grays becomes a change of color. Use more *cycles* for faint, even areas such as a background, and fewer for bands and other strong contrast.
+- *Lines* draws contours where the brightness crosses a level, like a topographic map. Two copies of a band have contours of the same shape even if one was made darker. A little *smoothing* keeps grain from breaking up the lines.
+- *Edges* shows how fast the brightness changes. Pasted boxes and splice lines can appear as thin, straight lines, and painted areas as black patches. Tighten the two points first, or use *Auto*, to see faint ones.
+
+*Equalize* spreads the grays between the two points so that each is used about equally. It can bring out erased spots inside very dark or very light areas.
+
+The *Color* overlay and these views follow the ideas in the free [Photoshop tools](https://ori.hhs.gov/advanced-forensic-actions) from the U.S. Office of Research Integrity (ORI). They were written from scratch for this page, and ORI had no part in it. False color and strong contrast make harmless details look dramatic, so use them to decide where to look, and check anything you find against the original image.
 
 ## What a result means
 

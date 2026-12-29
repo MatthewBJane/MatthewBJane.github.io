@@ -381,7 +381,7 @@ window.MathJax = {
 
 <p>Scientific images sometimes contain the same piece twice, a blot background that was used before or painted over, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, and pick a tab for what you want to check. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="image-overlap/overlap.css?v=0dde3e3b">
+<link rel="stylesheet" href="image-overlap/overlap.css?v=3850b85e">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
   <div class="as-tabs" role="tablist" aria-label="What to look for">
     <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
@@ -424,6 +424,24 @@ window.MathJax = {
           <div class="as-field-head"><label for="io-gam">Gamma</label><span class="io-val io-gam-v"></span></div>
           <input type="range" id="io-gam" class="io-gam" min="-200" max="200" value="0">
         </div>
+        <div class="as-field">
+          <span class="as-field-label">Show as</span>
+          <div class="as-seg" role="radiogroup" aria-label="Show as">
+            <label><input type="radio" name="io-view" value="gray" checked="">Gray</label>
+            <label><input type="radio" name="io-view" value="color">Color</label>
+            <label><input type="radio" name="io-view" value="contours">Lines</label>
+            <label><input type="radio" name="io-view" value="edges">Edges</label>
+          </div>
+        </div>
+        <div class="as-field io-cycles">
+          <div class="as-field-head"><label for="io-cyc">Cycles</label><span class="io-val io-cyc-v"></span></div>
+          <input type="range" id="io-cyc" class="io-cyc" min="1" max="12" value="3">
+        </div>
+        <div class="as-field">
+          <div class="as-field-head"><label for="io-soft">Smoothing</label><span class="io-val io-soft-v"></span></div>
+          <input type="range" id="io-soft" class="io-soft" min="0" max="8" value="0">
+        </div>
+        <div class="io-opt"><span id="io-l6">Equalize</span><label class="as-switch"><input type="checkbox" class="io-equal" aria-labelledby="io-l6"><span>Off</span></label></div>
         <div class="io-opt"><span id="io-l5">Invert</span><label class="as-switch"><input type="checkbox" class="io-neg" aria-labelledby="io-l5"><span>Off</span></label></div>
         <div class="io-lv-btns"><button type="button" class="btn btn-secondary io-auto">Auto</button><button type="button" class="btn btn-secondary io-reset">Reset</button></div>
       </div>
@@ -470,6 +488,7 @@ window.MathJax = {
           <div class="as-seg io-two" role="radiogroup" aria-label="Animation">
             <label><input type="radio" name="io-mode" value="subtract" checked="">Subtract</label>
             <label><input type="radio" name="io-mode" value="overlay">Overlay</label>
+            <label><input type="radio" name="io-mode" value="color">Color</label>
           </div>
           <div class="as-actions"><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
         </div>
@@ -487,7 +506,7 @@ window.MathJax = {
 </div>
 <script src="image-overlap/engine.js?v=beea54fa"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/overlap.js?v=342a471a"></script>
+<script src="image-overlap/overlap.js?v=ec56af34"></script>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
@@ -500,6 +519,7 @@ window.MathJax = {
 <ul>
 <li><em>Subtract</em> turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.</li>
 <li><em>Overlay</em> puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.</li>
+<li><em>Color</em> codes the two pieces so that agreement and disagreement look different. Where both are dark it turns red, and where both are light it turns cyan. Anything dark in only one piece turns white (cyan piece) or black (magenta piece). Inside the matching area, a copy is red and cyan with no black or white rims around its features.</li>
 <li><em>Correlation</em> is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.</li>
 <li><em>Skip text and plots</em> limits the search to photos, blots, and other solid panels when the image is a figure on a white page. Without it, repeated labels and axes show up as matches.</li>
 <li><em>Likely harmless matches</em> are kept out of the results unless you ask to see them. These are repeated text, frames, and plots, the color channels of one microscope field (such as DAPI and the merged image), and magnified insets. The sorting can be wrong, so look through them if you suspect a figure.</li>
@@ -515,7 +535,7 @@ window.MathJax = {
 <ul>
 <li><em>The outlines</em> mark the part of the background that is the same in both images. The two can share only part of a background, so the areas outside the outlines matter too.</li>
 <li><em>Tighten black and white points</em> makes that adjustment in the animation, separately for each image. Only the display changes. Turn it off to see the original grays.</li>
-<li><em>Subtract</em> and <em>Overlay</em> work as they do for duplicates. Where the background is shared, the grain cancels to flat gray or stays still. Everywhere else it stays grainy or flickers.</li>
+<li><em>Subtract</em>, <em>Overlay</em>, and <em>Color</em> work as they do for duplicates. Where the background is shared, the grain cancels to flat gray or stays still. Everywhere else it stays grainy or flickers.</li>
 <li><em>Background shared</em> is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out.</li>
 <li><em>Above chance</em> compares the best alignment with all the other ways to place one image over the other. The app needs at least 7.5 standard deviations to report a match, and more for flipped or resized images.</li>
 </ul>
@@ -550,6 +570,14 @@ window.MathJax = {
 <h2 class="anchored" data-anchor-id="levels">Levels</h2>
 <p>This tab adjusts an image by hand. Everything at or below the <em>black point</em> turns black, everything at or above the <em>white point</em> turns white, and the grays in between are spread over the full range. <em>Gamma</em> lightens or darkens the middle grays. The shaded part of the histogram is the range that you keep, drawn on a square-root scale so that small counts show.</p>
 <p><em>Auto</em> finds the most common gray that has some grain and isn’t blank paper, and narrows the range around it, which usually brings out the background of a blot. Look for smooth patches, straight edges, and grain that repeats. JPEG compression adds its own pattern of small squares at this contrast, and those are normal. <em>Download PNG</em> saves the adjusted image.</p>
+<p><em>Show as</em> changes how the grays are drawn:</p>
+<ul>
+<li><em>Color</em> replaces the grays with a set of colors that repeats, so a difference of one or two grays becomes a change of color. Use more <em>cycles</em> for faint, even areas such as a background, and fewer for bands and other strong contrast.</li>
+<li><em>Lines</em> draws contours where the brightness crosses a level, like a topographic map. Two copies of a band have contours of the same shape even if one was made darker. A little <em>smoothing</em> keeps grain from breaking up the lines.</li>
+<li><em>Edges</em> shows how fast the brightness changes. Pasted boxes and splice lines can appear as thin, straight lines, and painted areas as black patches. Tighten the two points first, or use <em>Auto</em>, to see faint ones.</li>
+</ul>
+<p><em>Equalize</em> spreads the grays between the two points so that each is used about equally. It can bring out erased spots inside very dark or very light areas.</p>
+<p>The <em>Color</em> overlay and these views follow the ideas in the free <a href="https://ori.hhs.gov/advanced-forensic-actions">Photoshop tools</a> from the U.S. Office of Research Integrity (ORI). They were written from scratch for this page, and ORI had no part in it. False color and strong contrast make harmless details look dramatic, so use them to decide where to look, and check anything you find against the original image.</p>
 </section>
 <section id="what-a-result-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-result-means">What a result means</h2>

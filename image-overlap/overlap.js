@@ -332,14 +332,21 @@
     }
     S.pos = newCanvas(B.w, B.h); S.pos.getContext("2d").putImageData(img, 0, 0);
     S.neg = newCanvas(B.w, B.h); S.neg.getContext("2d").putImageData(neg, 0, 0);
+    if (opt.mode === "color") {
+      // red channel: negative of the still piece. Green and blue: the moving piece. Both on one contrast range.
+      var ra = bg ? (opt.tight ? m.la : [0, 255]) : opt.level ? spread(A, m.box) : [0, 255], rb = bg ? (opt.tight ? m.lb : [0, 255]) : ra;
+      S.red = coded(A.c, ra, true); S.cyan = coded(bg ? B.c : S.pos, rb, false);
+    }
     S.s0 = split(S.M0); S.s1 = split(S.M1);
     var turn = S.s1.th - S.s0.th; S.turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     S.mid = [(S.boxB[0][0] + S.boxB[2][0]) / 2, (S.boxB[0][1] + S.boxB[2][1]) / 2];
     S.c0 = pt(S.M0, S.mid); S.c1 = pt(S.M1, S.mid);
     // steps: [milliseconds, from, to]; a step with equal ends is a still
     var a0 = { move: 0, neg: 0, alpha: 1, mark: 1, on: 1 }, flat = { move: 1, neg: 1, alpha: 0.5, mark: 0.4, on: 1 }, top = { move: 1, neg: 0, alpha: 1, mark: 0.4, on: 1 }, base = { move: 1, neg: 0, alpha: 1, mark: 0.4, on: 0 };
-    S.steps = opt.mode === "subtract"
-      ? [[1100, a0, a0], [500, a0, { move: 0, neg: 1, alpha: 1, mark: 1, on: 1 }], [1700, { move: 0, neg: 1, alpha: 1, mark: 1, on: 1 }, flat], [2400, flat, flat], [900, flat, a0]]
+    var mix = Object.assign({}, top, { tint: 1 });
+    [a0, top, base, flat].forEach(function (q) { q.tint = 0; });
+    S.steps = opt.mode === "color" ? [[1100, a0, a0], [1900, a0, mix], [2800, mix, mix], [900, mix, a0]] : opt.mode === "subtract"
+      ? [[1100, a0, a0], [500, a0, { move: 0, neg: 1, alpha: 1, mark: 1, on: 1, tint: 0 }], [1700, { move: 0, neg: 1, alpha: 1, mark: 1, on: 1, tint: 0 }, flat], [2400, flat, flat], [900, flat, a0]]
       : [[1100, a0, a0], [1700, a0, top], [600, top, top], [600, base, base], [600, top, top], [600, base, base], [600, top, top], [600, base, base], [600, top, top], [900, top, a0]];
     S.rest = opt.mode === "subtract" ? 4000 : 3000;
     if (bg) {
@@ -348,6 +355,18 @@
       S.steps.splice(0, 1, [1100, cold, cold], [1100, cold, warm], [1500, warm, warm]); S.steps.push([800, warm, cold]); S.rest += 2600;
     }
     start(S);
+  }
+  // the middle 96% of the grays in a box
+  function spread(P, b) {
+    var x = Math.max(0, Math.floor(b[0])), y = Math.max(0, Math.floor(b[1])), d = P.c.getContext("2d", { willReadFrequently: true }).getImageData(x, y, Math.max(1, Math.min(P.w - x, Math.ceil(b[2] - b[0]))), Math.max(1, Math.min(P.h - y, Math.ceil(b[3] - b[1])))).data, v = [], st = 4 * Math.max(1, Math.floor(d.length / 160000));
+    for (var i = 0; i < d.length; i += st) v.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    v.sort(function (p, q) { return p - q; }); var lo = v[Math.floor(v.length * 0.02)], hi = v[Math.floor(v.length * 0.98)];
+    return hi - lo < 8 ? [(lo + hi) / 2 - 4, (lo + hi) / 2 + 4] : [lo, hi];
+  }
+  function coded(src, lv, red) {
+    var c = newCanvas(src.width, src.height), im = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, src.width, src.height), d = im.data, k = 255 / (lv[1] - lv[0]);
+    for (var i = 0; i < d.length; i += 4) { var v = Math.max(0, Math.min(255, (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] - lv[0]) * k)); d[i] = red ? 255 - v : 0; d[i + 1] = d[i + 2] = red ? 0 : v; }
+    c.getContext("2d").putImageData(im, 0, 0); return c;
   }
   function leveled(P, lv, neg) {
     var im = P.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, P.w, P.h), d = im.data, k = 255 / (lv[1] - lv[0]), c = newCanvas(P.w, P.h);
@@ -482,6 +501,10 @@
       set(M); g.save(); path(g, S.cut); g.clip();
       if (s.neg < 1) { g.globalAlpha = s.alpha; g.drawImage(S.pos, 0, 0); if (hot > 0) { g.globalAlpha = s.alpha * hot; g.drawImage(S.tightB, 0, 0); } }
       if (s.neg > 0) { g.globalAlpha = s.alpha * s.neg; g.drawImage(S.neg, 0, 0); }
+      if (S.red && s.tint > 0) {
+        g.globalAlpha = s.tint; g.fillStyle = "#000"; g.fillRect(0, 0, S.B.w, S.B.h); g.globalCompositeOperation = "lighter";
+        g.drawImage(S.cyan, 0, 0); set(I); g.drawImage(S.red, 0, 0); g.globalCompositeOperation = "source-over";
+      }
       g.restore();
     }
     // outlines
@@ -535,7 +558,7 @@
   }
 
   /* ---------- levels: black point, white point, and gamma by hand ---------- */
-  var lev = { lo: 0, hi: 255, gamma: 1, neg: false, pic: null, hist: null, src: null }, lc = $(".io-lev"), hc = $(".io-hist"), due = 0;
+  var lev = { lo: 0, hi: 255, gamma: 1, neg: false, view: "gray", cycles: 3, soft: 0, equal: false, pic: null, hist: null, src: null }, lc = $(".io-lev"), hc = $(".io-hist"), due = 0;
   function levelsTab() {
     var p = pics[look = Math.min(look, pics.length - 1)]; say(""); app.classList.add("has-levels");
     if (lev.pic !== p) {
@@ -559,11 +582,18 @@
   function paintLevels() {
     $(".io-lo").value = lev.lo; $(".io-hi").value = lev.hi; $(".io-gam").value = Math.round(100 * Math.log2(lev.gamma)); $(".io-neg").checked = lev.neg; $(".io-neg").nextElementSibling.textContent = lev.neg ? "On" : "Off";
     $(".io-lo-v").textContent = lev.lo; $(".io-hi-v").textContent = lev.hi; $(".io-gam-v").textContent = lev.gamma.toFixed(2);
+    app.querySelectorAll("[name=io-view]").forEach(function (r) { r.checked = r.value === lev.view; }); app.dataset.view = lev.view;
+    $(".io-cyc").value = lev.cycles; $(".io-cyc-v").textContent = lev.cycles; $(".io-soft").value = lev.soft; $(".io-soft-v").textContent = lev.soft ? lev.soft + " px" : "Off"; $(".io-equal").checked = lev.equal; $(".io-equal").nextElementSibling.textContent = lev.equal ? "On" : "Off";
     if (due) return; due = requestAnimationFrame(function () {
       due = 0; if (!lev.pic) return;
       var lut = new Uint8ClampedArray(256), i, s = lev.src.data, o = new ImageData(lev.pic.w, lev.pic.h), d = o.data;
       for (i = 0; i < 256; i++) { var v = 255 * Math.pow(Math.max(0, Math.min(1, (i - lev.lo) / Math.max(1, lev.hi - lev.lo))), 1 / lev.gamma); lut[i] = lev.neg ? 255 - v : v; }
-      for (i = 0; i < d.length; i += 4) { d[i] = lut[s[i]]; d[i + 1] = lut[s[i + 1]]; d[i + 2] = lut[s[i + 2]]; d[i + 3] = 255; }
+      if (lev.equal) {          // equalize using only the grays between the two points
+        var sum = 0, run = 0; for (i = lev.lo; i <= lev.hi; i++) sum += lev.hist[i];
+        for (i = 0; i < 256; i++) { if (i >= lev.lo && i <= lev.hi) run += lev.hist[i]; v = 255 * Math.pow(i <= lev.lo ? 0 : i >= lev.hi ? 1 : run / (sum || 1), 1 / lev.gamma); lut[i] = lev.neg ? 255 - v : v; }
+      }
+      if (lev.view === "gray" && !lev.soft) for (i = 0; i < d.length; i += 4) { d[i] = lut[s[i]]; d[i + 1] = lut[s[i + 1]]; d[i + 2] = lut[s[i + 2]]; d[i + 3] = 255; }
+      else mapped(d, lut);
       lc.getContext("2d").putImageData(o, 0, 0);
       // histogram on a square-root scale, with the kept range shaded
       var g = hc.getContext("2d"), W = hc.width = 512, H = hc.height = 150, top = 0, css = getComputedStyle(app); for (i = 1; i < 255; i++) top = Math.max(top, Math.sqrt(lev.hist[i]));
@@ -572,13 +602,58 @@
       g.fillStyle = css.getPropertyValue("--mbj-accent"); g.fillRect(lev.lo * 2 - 1, 0, 3, H); g.fillRect(lev.hi * 2 - 2, 0, 3, H);
     });
   }
+  // one gray value per pixel, softened if asked, then shown as gray, repeating colors, contour lines, or edges
+  function mapped(d, lut) {
+    var w = lev.pic.w, h = lev.pic.h, n = w * h, s = lev.src.data, i, x, y, key = lev.soft;
+    if (!lev.smooth || lev.smooth.key !== key || lev.smooth.pic !== lev.pic) {
+      var a = new Float32Array(n); for (i = 0; i < n; i++) a[i] = 0.299 * s[4 * i] + 0.587 * s[4 * i + 1] + 0.114 * s[4 * i + 2];
+      for (var r = 0; r < (lev.soft ? 3 : 0); r++) a = boxed(a, w, h, lev.soft);
+      lev.smooth = { key: key, pic: lev.pic, a: a };
+    }
+    var g = lev.smooth.a, u = new Float32Array(n), v, p, q;
+    for (i = 0; i < n; i++) { v = Math.max(0, Math.min(254.999, g[i])); p = v | 0; u[i] = lut[p] + (lut[p + 1] - lut[p]) * (v - p); }
+    if (lev.view === "edges") {
+      var E = new Float32Array(n), some = [];
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+        i = y * w + x; var l = x ? 1 : 0, t = x < w - 1 ? 1 : 0, o = y ? w : 0, b = y < h - 1 ? w : 0;
+        p = u[i + t] - u[i - l] + 0.5 * (u[i + t + b] - u[i - l + b] + u[i + t - o] - u[i - l - o]); q = u[i + b] - u[i - o] + 0.5 * (u[i + b + t] - u[i - o + t] + u[i + b - l] - u[i - o - l]);
+        E[i] = Math.sqrt(p * p + q * q); if (E[i] > 0.5 && i % 5 === 0) some.push(E[i]);
+      }
+      // scale to the stronger edges, on a square-root curve so that faint ones show
+      some.sort(function (a, b) { return a - b; }); var top = Math.max(4, some[Math.floor(some.length * 0.95)] || 0);
+      for (i = 0; i < n; i++) { d[4 * i] = d[4 * i + 1] = d[4 * i + 2] = 255 * Math.sqrt(E[i] / top); d[4 * i + 3] = 255; }
+      return;
+    }
+    // repeating colors: each cycle runs dark blue, cyan, white, orange, red, and back
+    var C = [[20, 20, 70], [0, 130, 200], [90, 225, 225], [250, 250, 235], [250, 190, 60], [215, 60, 50], [90, 15, 75]], N = C.length, k = lev.cycles;
+    for (i = 0; i < n; i++) {
+      p = 4 * i; v = u[i] / 255; d[p + 3] = 255;
+      if (lev.view === "gray") d[p] = d[p + 1] = d[p + 2] = u[i];
+      else if (lev.view === "color") { v = v * k; v = (v >= k ? 0.99999 : v - Math.floor(v)) * N; q = Math.floor(v); v -= q; var c0 = C[q], c1 = C[(q + 1) % N]; d[p] = c0[0] + (c1[0] - c0[0]) * v; d[p + 1] = c0[1] + (c1[1] - c0[1]) * v; d[p + 2] = c0[2] + (c1[2] - c0[2]) * v; }
+      else {               // a line where the level changes from one pixel to the next
+        q = Math.min(k * 2 - 1, Math.floor(v * k * 2)); x = i % w;
+        var e = (x < w - 1 && Math.min(k * 2 - 1, Math.floor(u[i + 1] / 255 * k * 2)) !== q) || (i + w < n && Math.min(k * 2 - 1, Math.floor(u[i + w] / 255 * k * 2)) !== q);
+        d[p] = d[p + 1] = d[p + 2] = e ? 0 : 200 + 55 * q / Math.max(1, k * 2 - 1);
+      }
+    }
+  }
+  function boxed(a, w, h, r) {
+    var b = new Float32Array(a.length), c = new Float32Array(a.length), x, y, s, n = 2 * r + 1, m = Math.min, M = Math.max;
+    for (y = 0; y < h; y++) { var o = y * w; s = 0; for (x = -r; x <= r; x++) s += a[o + M(0, m(w - 1, x))]; for (x = 0; x < w; x++) { b[o + x] = s / n; s += a[o + m(w - 1, x + r + 1)] - a[o + M(0, x - r)]; } }
+    for (x = 0; x < w; x++) { s = 0; for (y = -r; y <= r; y++) s += b[M(0, m(h - 1, y)) * w + x]; for (y = 0; y < h; y++) { c[y * w + x] = s / n; s += b[m(h - 1, y + r + 1) * w + x] - b[M(0, y - r) * w + x]; } }
+    return c;
+  }
+  app.querySelectorAll("[name=io-view]").forEach(function (r) { r.addEventListener("change", function () { lev.view = this.value; lev.soft = lev.view === "contours" ? 2 : 0; paintLevels(); }); });
+  $(".io-cyc").addEventListener("input", function () { lev.cycles = +this.value; paintLevels(); });
+  $(".io-soft").addEventListener("input", function () { lev.soft = +this.value; paintLevels(); });
+  $(".io-equal").addEventListener("change", function () { lev.equal = this.checked; paintLevels(); });
   $(".io-lo").addEventListener("input", function () { lev.lo = Math.min(254, +this.value); if (lev.hi <= lev.lo) lev.hi = lev.lo + 1; paintLevels(); });
   $(".io-hi").addEventListener("input", function () { lev.hi = Math.max(1, +this.value); if (lev.lo >= lev.hi) lev.lo = lev.hi - 1; paintLevels(); });
   $(".io-gam").addEventListener("input", function () { lev.gamma = Math.pow(2, this.value / 100); paintLevels(); });
   $(".io-neg").addEventListener("change", function () { lev.neg = this.checked; paintLevels(); });
   $(".io-auto").addEventListener("click", function () { if (lev.pic) auto(); });
-  $(".io-reset").addEventListener("click", function () { lev.lo = 0; lev.hi = 255; lev.gamma = 1; lev.neg = false; if (lev.pic) paintLevels(); });
-  $(".io-png").addEventListener("click", function () { lc.toBlob(function (b) { var a = document.createElement("a"), url = URL.createObjectURL(b); a.href = url; a.download = "levels-" + lev.lo + "-" + lev.hi + ".png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000); }, "image/png"); });
+  $(".io-reset").addEventListener("click", function () { lev.lo = 0; lev.hi = 255; lev.gamma = 1; lev.neg = lev.equal = false; lev.view = "gray"; lev.soft = 0; lev.cycles = 3; if (lev.pic) paintLevels(); });
+  $(".io-png").addEventListener("click", function () { lc.toBlob(function (b) { var a = document.createElement("a"), url = URL.createObjectURL(b); a.href = url; a.download = (lev.view === "gray" ? "levels-" : lev.view + "-") + lev.lo + "-" + lev.hi + ".png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000); }, "image/png"); });
 
   /* ---------- events ---------- */
   function setTab(t) { tab = t; app.dataset.tab = t; app.querySelectorAll(".as-tab").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"); }); }
