@@ -992,8 +992,9 @@ function OverlapEngine() {
         while (st.length) { var j = st.pop(); all.push(j); [j - 1, j + 1, j - c.w, j + c.w].forEach(function (u) { if (u >= 0 && u < n && c.on[u] && !lab[u] && (M[u] <= 5 || near(u))) { lab[u] = 1; st.push(u); } }); }
         if (all.length >= 15) all.forEach(function (u) { keep[u] = 1; if (near(u)) { hit++; rs += P[u]; rn += M[u]; } x = (u % c.w) * c.st; y = ((u / c.w) | 0) * c.st; box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x + c.st), Math.max(box[3], y + c.st)]; });
       }
+      var hug = widen(M.map(function (v) { return v < 8 ? 1 : 0; }), c.w, c.h, 2), deep = 0, kept = 0; for (i = 0; i < n; i++) if (keep[i] && M[i] > 5) { kept++; if (!hug[i]) deep++; }
       if (rn < 600 || hit < 40) return null;
-      return { sx: w.sx, sy: w.sy, box: box, share: hit / can, r: rs / rn, cells: { on: keep, w: c.w, h: c.h, st: c.st } };
+      return { deep: deep / (kept || 1), sx: w.sx, sy: w.sy, box: box, share: hit / can, r: rs / rn, cells: { on: keep, w: c.w, h: c.h, st: c.st } };
     }
     // black and white points for each piece, taken from the shared background, so the grain fills the range in both
     function levels(a, b, w) {
@@ -1051,7 +1052,7 @@ function OverlapEngine() {
       }
       if (!best) return;
       var w = Grain.where(best.a, best.b, best.p); if (!w || !w.box) return;
-      w = Grain.film(best.a, best.b, w); if (!w) return;
+      w = Grain.film(best.a, best.b, w); if (!w || (self && w.deep < 0.45)) return;     // ripples along panel edges repeat too
       var lv = Grain.levels(best.a, best.b, w);
       if (Math.min(lv[0][1] - lv[0][0], lv[1][1] - lv[1][0]) < 5.5) return;      // solid gray, such as bars in a plot
       // A canvas -> A working -> offset (and mirror) -> B working -> B canvas
@@ -1080,13 +1081,107 @@ function OverlapEngine() {
     return keep.sort(function (p, q) { return q.group.length - p.group.length || p.group[0] - q.group[0] || q.z - p.z; });
   }
 
+  /* ---------- painted areas ----------
+     Film and membranes always have some grain. A box or brush of solid color has none, so every
+     pixel in it holds exactly the same value. Heavy compression also makes flat blocks, but their
+     values differ from block to block, so only large areas of one exact value count, and only when
+     background of about the same tone, with grain, lies beside them. */
+  function painted(p, only) {
+    var w = p.width, h = p.height, n = w * h, d = p.data, g = new Uint8Array(n), flat = new Uint8Array(n), rng = new Uint8Array(n), i, x, y, k, ch;
+    for (i = 0; i < n; i++) g[i] = Math.round((d[4 * i] + d[4 * i + 1] + d[4 * i + 2]) / 3);
+    // range of the values in a 5 x 5 window, largest of the three channels
+    var a = new Uint8Array(n), b = new Uint8Array(n);
+    for (ch = 0; ch < 3; ch++) {
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var lo = 255, hi = 0; for (k = Math.max(0, x - 2); k <= Math.min(w - 1, x + 2); k++) { var v = d[4 * (y * w + k) + ch]; if (v < lo) lo = v; if (v > hi) hi = v; } a[y * w + x] = lo; b[y * w + x] = hi; }
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) { lo = 255; hi = 0; for (k = Math.max(0, y - 2); k <= Math.min(h - 1, y + 2); k++) { var j = k * w + x; if (a[j] < lo) lo = a[j]; if (b[j] > hi) hi = b[j]; } i = y * w + x; if (hi - lo > rng[i]) rng[i] = hi - lo; }
+    }
+    var ok = only && new Uint8Array(n); if (only) only.forEach(function (q) { for (y = Math.max(0, q[1] | 0); y < Math.min(h, q[3]); y++) for (x = Math.max(0, q[0] | 0); x < Math.min(w, q[2]); x++) ok[y * w + x] = 1; });
+    for (i = 0; i < n; i++) flat[i] = rng[i] === 0 && g[i] > 25 && g[i] < 246 && (!ok || ok[i]) ? 1 : 0;
+    // grain well away from strong edges, where compression ripples can pass for grain
+    var edge = new Uint8Array(n); for (i = 0; i < n; i++) edge[i] = rng[i] > 26 ? 1 : 0; edge = widen(edge, w, h, 11);
+    var grain = new Uint8Array(n); for (i = 0; i < n; i++) grain[i] = !edge[i] && rng[i] >= 2 ? 1 : 0;
+    grain = opened(grain, w, h, 4);           // a clean step leaves only a thin line of changing pixels
+    var film = 0; for (i = 0; i < n; i++) if (grain[i] && g[i] > 25 && g[i] < 246) film++;
+    // connected flat areas; each holds one value
+    var seen = new Uint8Array(n), stack = new Int32Array(n), parts = [];
+    for (i = 0; i < n; i++) {
+      if (!flat[i] || seen[i]) continue;
+      var top = 0, list = [], c = [w, h, 0, 0], at; stack[top++] = i; seen[i] = 1;
+      while (top) { at = stack[--top]; list.push(at); x = at % w; y = (at / w) | 0; if (x < c[0]) c[0] = x; if (y < c[1]) c[1] = y; if (x > c[2]) c[2] = x; if (y > c[3]) c[3] = y;
+        if (x && flat[at - 1] && !seen[at - 1]) { seen[at - 1] = 1; stack[top++] = at - 1; } if (x < w - 1 && flat[at + 1] && !seen[at + 1]) { seen[at + 1] = 1; stack[top++] = at + 1; }
+        if (y && flat[at - w] && !seen[at - w]) { seen[at - w] = 1; stack[top++] = at - w; } if (y < h - 1 && flat[at + w] && !seen[at + w]) { seen[at + w] = 1; stack[top++] = at + w; } }
+      if (list.length < 60) continue;
+      var o = 4 * i; parts.push({ list: list, box: c, tone: g[i], key: d[o] * 65536 + d[o + 1] * 256 + d[o + 2], thick: Math.min(c[2] - c[0], c[3] - c[1]) });
+    }
+    var tones = {}; parts.forEach(function (q) { (tones[q.key] = tones[q.key] || []).push(q); });
+    var out = [];
+    Object.keys(tones).forEach(function (key) {
+      var L = tones[key], area = 0, big = 0, t = L[0].tone; L.forEach(function (q) { area += q.list.length; if (q.thick >= 14) big = Math.max(big, q.list.length); });
+      if (big < 350 || area < Math.max(600, 0.0012 * n)) return;
+      // neighborhood of the flat areas: how much of it is grainy background of about this tone?
+      var m = new Uint8Array(n), near, same = 0, sq = 0, s = 0, all = 0, blocks = 0, kinds = {}; L.forEach(function (q) { if (q.list.length >= 150) q.list.forEach(function (u) { m[u] = 1; }); });
+      var core = opened(m, w, h, 6), solid = 0; for (i = 0; i < n; i++) solid += core[i]; near = widen(m, w, h, 6); var rim = 0, m1 = widen(m, w, h, 3); for (i = 0; i < n; i++) if (m1[i] && !m[i]) rim++; rim /= 3;
+      for (i = 0; i < n; i++) { if (!grain[i] || Math.abs(g[i] - t) > 8 || g[i] > 246) continue; all++; if (near[i]) { same++; s += g[i]; sq += g[i] * g[i]; } }
+      // other exact values of the same tone: many of them means compression, not paint
+      parts.forEach(function (q) { if (q.key !== +key && Math.abs(q.tone - t) <= 8) { blocks += q.list.length; kinds[q.key] = (kinds[q.key] || 0) + q.list.length; } });
+      var sd = same > 50 ? Math.sqrt(Math.max(0, sq / same - Math.pow(s / same, 2))) : 0;
+      var soft = softBands(g, m, w, h, t);
+      out.push({ film: all / (film || 1), bands: soft, tone: t, key: +key, area: area, big: big, same: same, solid: solid, rim: rim, all: all, blocks: blocks, kinds: Object.keys(kinds).filter(function (k) { return kinds[k] > 0.12 * area; }).length, sd: sd, mask: m });
+    });
+    // when someone boxes an area, a large flat fill is enough
+    out = out.filter(function (q) { var r = q.key >> 16, u = (q.key >> 8) & 255, b = q.key & 255; return Math.max(r, u, b) - Math.min(r, u, b) <= 14 && q.tone > 30 && q.tone < 241 && q.solid >= 0.6 * q.area && q.kinds < 3 && q.blocks < 1.6 * q.area && (only || (film < 400 || q.film >= 0.18) && (q.same >= 60 && q.same >= 0.23 * q.rim || q.bands > 0)); });
+    if (!out.length) return null;
+    out.sort(function (p, q) { return q.area - p.area; });
+    // the 5 x 5 window trims two pixels all around; put them back where the value agrees
+    var all = new Uint8Array(n), box = [w, h, 0, 0], total = 0, wide;
+    out.forEach(function (q) { wide = widen(q.mask, w, h, 2); for (i = 0; i < n; i++) if (wide[i] && Math.abs(g[i] - q.tone) <= 1) all[i] = 1; });
+    for (i = 0; i < n; i++) if (all[i]) { total++; x = i % w; y = (i / w) | 0; if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x >= box[2]) box[2] = x + 1; if (y >= box[3]) box[3] = y + 1; }
+    return { kind: "paint", mask: all, w: w, h: h, box: box, share: total / n, area: total, tones: out.map(function (q) { return q.tone; }), sd: out[0].same > 60 ? out[0].sd : 0 };
+  }
+  // soft-edged dark bands that sit inside the flat area; print has hard edges
+  function softBands(g, m, w, h, t) {
+    var n = w * h, dark = new Uint8Array(n), i, x, y, seen = new Uint8Array(n), total = 0; for (i = 0; i < n; i++) dark[i] = g[i] < t - 45 ? 1 : 0; dark = opened(dark, w, h, 1);
+    for (i = 0; i < n; i++) {
+      if (!dark[i] || seen[i]) continue;
+      var st = [i], c = [w, h, 0, 0], low = 255, k = 0; seen[i] = 1;
+      while (st.length) { var u = st.pop(); k++; x = u % w; y = (u / w) | 0; if (g[u] < low) low = g[u]; if (x < c[0]) c[0] = x; if (y < c[1]) c[1] = y; if (x > c[2]) c[2] = x; if (y > c[3]) c[3] = y;
+        if (x && dark[u - 1] && !seen[u - 1]) { seen[u - 1] = 1; st.push(u - 1); } if (x < w - 1 && dark[u + 1] && !seen[u + 1]) { seen[u + 1] = 1; st.push(u + 1); } if (y && dark[u - w] && !seen[u - w]) { seen[u - w] = 1; st.push(u - w); } if (y < h - 1 && dark[u + w] && !seen[u + w]) { seen[u + w] = 1; st.push(u + w); } }
+      var bw = c[2] - c[0] + 1, bh = c[3] - c[1] + 1; if (k < 45 || bw < 12 || bh < 4 || bw > 0.6 * w && bw > 400 || k < 0.4 * bw * bh) continue;
+      // columns through the band: how many pixels does the edge take, and does it end in flat gray?
+      var full = t - low, tries = 0, wide = 0, ends = 0;
+      for (x = c[0] + Math.round(bw * 0.2); x <= c[0] + bw * 0.8; x += Math.max(1, bw >> 4)) [-1, 1].forEach(function (s) {
+        var e = 0, yy = s < 0 ? c[1] + (bh >> 1) : c[3] - (bh >> 1), stop = 0; tries++;
+        for (; yy >= 0 && yy < h && stop < 70 + bh; yy += s, stop++) { var v = (t - g[yy * w + x]) / full; if (v > 0.12 && v < 0.8) e++; if (v < -0.12) break; if (m[yy * w + x]) { ends++; wide += e; break; } }
+      });
+      if (ends >= 0.4 * tries && wide / ends >= 2) total++;
+    }
+    return total;
+  }
+  function opened(a, w, h, r) { var b = new Uint8Array(w * h), i; for (i = 0; i < b.length; i++) b[i] = 1 - a[i]; b = widen(b, w, h, r); for (i = 0; i < b.length; i++) b[i] = 1 - b[i]; return widen(b, w, h, r); }
+  function widen(a, w, h, r) {
+    var b = new Uint8Array(w * h), c = new Uint8Array(w * h), x, y, k;
+    for (y = 0; y < h; y++) for (k = 0, x = 0; x < w + r; x++) { if (x < w && a[y * w + x]) k = 2 * r + 1; if (k > 0) { if (x >= r) b[y * w + x - r] = 1; k--; } }
+    for (x = 0; x < w; x++) for (k = 0, y = 0; y < h + r; y++) { if (y < h && b[y * w + x]) k = 2 * r + 1; if (k > 0) { if (y >= r) c[(y - r) * w + x] = 1; k--; } }
+    return c;
+  }
+
   /* ---------- the whole job ----------
-     job = { pics: [ImageData], boxes: [{ pic, box }], panels: bool, mode: "copies" | "backgrounds" | "splices" }
+     job = { pics: [ImageData], boxes: [{ pic, box }], panels: bool, mode: "copies" | "blots" | "backgrounds" | "splices" }
      Coordinates go in and come out in canvas pixels of the pictures as given. */
   var WORK = 1600;
   function run(job, say) {
     say = say || function () {};
     var N = job.pics.length, boxes = job.boxes || [], out = [], pre = [];
+    if (job.mode === "blots") {          // everything that applies to a blot, one after the other
+      var got = [], sub = function (mode) { return run({ pics: job.pics, boxes: boxes, mode: mode }, function (t, m) { if (m) say(null, got.concat(m)); else say(t); }); };
+      var bg = backgrounds(job, function (t, m) { say(t, m); }); got = bg.matches.slice();
+      job.pics.forEach(function (p, i) {
+        var mine = boxes.filter(function (b) { return b.pic === i; }); if (boxes.length && !mine.length) return;
+        say("Looking for painted areas" + (N > 1 ? " in picture " + (i + 1) + " of " + N : ""));
+        var q = painted(p, mine.length ? mine.map(function (b) { return b.box; }) : null); if (q) { q.pic = i; got.push(q); say(null, got); }
+      });
+      return { matches: got.concat(sub("splices").matches), blank: bg.blank };
+    }
     if (job.mode === "backgrounds") return backgrounds(job, say);
     if (job.mode === "splices") {
       job.pics.forEach(function (p, i) {

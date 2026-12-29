@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Finds duplicated pieces, shared blot backgrounds, and splice lines in scientific images, figures, or a whole PDF, and makes a GIF that shows each one.">
+<meta name="description" content="Finds duplicated pieces, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one.">
 
 <title>Image Overlap Finder – Matthew B. Jané, PhD</title>
 <style>
@@ -94,14 +94,14 @@ window.MathJax = {
 
 <link rel="stylesheet" href="styles.css?v=24dcff9c">
 <meta property="og:title" content="Image Overlap Finder – Matthew B. Jané, PhD">
-<meta property="og:description" content="Finds duplicated pieces, shared blot backgrounds, and splice lines in scientific images, figures, or a whole PDF, and makes a GIF that shows each one.">
+<meta property="og:description" content="Finds duplicated pieces, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one.">
 <meta property="og:image" content="https://matthewbjane.com/images/social-card.png">
 <meta property="og:site_name" content="Matthew B. Jané, PhD">
 <meta property="og:locale" content="en_US">
 <meta property="og:image:height" content="630">
 <meta property="og:image:width" content="1200">
 <meta name="twitter:title" content="Image Overlap Finder – Matthew B. Jané, PhD">
-<meta name="twitter:description" content="Finds duplicated pieces, shared blot backgrounds, and splice lines in scientific images, figures, or a whole PDF, and makes a GIF that shows each one.">
+<meta name="twitter:description" content="Finds duplicated pieces, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one.">
 <meta name="twitter:image" content="https://matthewbjane.com/images/social-card.png">
 <meta name="twitter:creator" content="@MatthewBJane">
 <meta name="twitter:card" content="summary_large_image">
@@ -362,7 +362,7 @@ window.MathJax = {
 
 <div>
   <div class="description">
-    Finds duplicated pieces, shared blot backgrounds, and splice lines in scientific images, figures, or a whole PDF, and makes a GIF that shows each one.
+    Finds duplicated pieces, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one.
   </div>
 </div>
 
@@ -379,14 +379,15 @@ window.MathJax = {
 </header>
 
 
-<p>Scientific images sometimes contain the same piece twice, a blot background that was used before, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, to look for all three. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.</p>
+<p>Scientific images sometimes contain the same piece twice, a blot background that was used before or painted over, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, and pick a tab for what you want to check. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="image-overlap/overlap.css?v=b2505b18">
+<link rel="stylesheet" href="image-overlap/overlap.css?v=0dde3e3b">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
   <div class="as-tabs" role="tablist" aria-label="What to look for">
     <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
-    <button type="button" role="tab" class="as-tab" data-tab="backgrounds" aria-selected="false">Backgrounds</button>
+    <button type="button" role="tab" class="as-tab" data-tab="blots" aria-selected="false">Western blots</button>
     <button type="button" role="tab" class="as-tab" data-tab="splices" aria-selected="false">Splices</button>
+    <button type="button" role="tab" class="as-tab" data-tab="levels" aria-selected="false">Levels</button>
   </div>
   <div class="as-body">
     <div class="as-controls">
@@ -399,12 +400,34 @@ window.MathJax = {
         <button type="button" data-ex="2">two images</button>
       </div>
       <div class="io-try io-bg">
-        <button type="button" data-ex="4">Try an example</button>
+        <span>Examples:</span>
+        <button type="button" data-ex="4">shared background</button>
+        <button type="button" data-ex="5">painted area</button>
+      </div>
+      <div class="io-try io-lv">
+        <button type="button" data-ex="6">Try an example</button>
       </div>
       <div class="io-try io-spl">
         <button type="button" data-ex="3">Try an example</button>
       </div>
-      <div class="as-group">
+      <div class="as-group io-lv">
+        <canvas class="io-hist" role="img" aria-label="Histogram of gray values" width="512" height="150"></canvas>
+        <div class="as-field">
+          <div class="as-field-head"><label for="io-lo">Black point</label><span class="io-val io-lo-v"></span></div>
+          <input type="range" id="io-lo" class="io-lo" min="0" max="254" value="0">
+        </div>
+        <div class="as-field">
+          <div class="as-field-head"><label for="io-hi">White point</label><span class="io-val io-hi-v"></span></div>
+          <input type="range" id="io-hi" class="io-hi" min="1" max="255" value="255">
+        </div>
+        <div class="as-field">
+          <div class="as-field-head"><label for="io-gam">Gamma</label><span class="io-val io-gam-v"></span></div>
+          <input type="range" id="io-gam" class="io-gam" min="-200" max="200" value="0">
+        </div>
+        <div class="io-opt"><span id="io-l5">Invert</span><label class="as-switch"><input type="checkbox" class="io-neg" aria-labelledby="io-l5"><span>Off</span></label></div>
+        <div class="io-lv-btns"><button type="button" class="btn btn-secondary io-auto">Auto</button><button type="button" class="btn btn-secondary io-reset">Reset</button></div>
+      </div>
+      <div class="as-group io-find">
         <div class="as-field">
           <span class="as-field-label">Where to look</span>
           <div class="as-seg" role="radiogroup" aria-label="Where to look">
@@ -423,7 +446,7 @@ window.MathJax = {
         <div class="io-opt"><span id="io-l1">Zoom in</span><label class="as-switch"><input type="checkbox" data-opt="zoom" aria-labelledby="io-l1" checked=""><span>On</span></label></div>
         <div class="io-opt io-dup"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked=""><span>On</span></label></div>
         <div class="io-opt io-bg"><span id="io-l4">Tighten black and white points</span><label class="as-switch"><input type="checkbox" data-opt="tight" aria-labelledby="io-l4" checked=""><span>On</span></label></div>
-        <div class="io-opt io-spl"><span id="io-l3">Boost contrast</span><label class="as-switch"><input type="checkbox" data-opt="boost" aria-labelledby="io-l3" checked=""><span>On</span></label></div>
+        <div class="io-opt io-seamy"><span id="io-l3">Boost contrast at seams</span><label class="as-switch"><input type="checkbox" data-opt="boost" aria-labelledby="io-l3" checked=""><span>On</span></label></div>
       </div>
     </div>
     <div class="as-output">
@@ -438,6 +461,10 @@ window.MathJax = {
       <p class="io-status" role="status"></p>
       <button type="button" class="btn btn-secondary io-stop" hidden="">Stop and show what was found</button>
       <button type="button" class="btn btn-secondary io-more" hidden=""></button>
+      <div class="io-levels">
+        <div class="as-toolbar"><div class="as-actions"><button type="button" class="btn btn-primary io-png">Download PNG</button></div></div>
+        <canvas class="io-lev" role="img" aria-label="The image with adjusted levels" width="600" height="400"></canvas>
+      </div>
       <div class="io-result">
         <div class="as-toolbar">
           <div class="as-seg io-two" role="radiogroup" aria-label="Animation">
@@ -458,9 +485,9 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=84ee3e98"></script>
+<script src="image-overlap/engine.js?v=beea54fa"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/overlap.js?v=d7bcc35a"></script>
+<script src="image-overlap/overlap.js?v=342a471a"></script>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
@@ -479,8 +506,11 @@ window.MathJax = {
 <li><em>Match brightness and contrast</em> adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values.</li>
 </ul>
 </section>
-<section id="backgrounds" class="level2">
-<h2 class="anchored" data-anchor-id="backgrounds">Backgrounds</h2>
+<section id="western-blots" class="level2">
+<h2 class="anchored" data-anchor-id="western-blots">Western blots</h2>
+<p>This tab runs three checks on every image: shared backgrounds, painted areas, and the seams described under <a href="#splices">Splices</a>. To compare bands, use the Duplicates tab and draw a box around one.</p>
+<section id="shared-backgrounds" class="level3">
+<h3 class="anchored" data-anchor-id="shared-backgrounds">Shared backgrounds</h3>
 <p>Two blots can have different bands and still share the same background. This is hard to see, because the background of a blot is usually a nearly even gray. It becomes visible when the black point is raised and the white point is lowered, which spreads those few grays over the full range from black to white.</p>
 <ul>
 <li><em>The outlines</em> mark the part of the background that is the same in both images. The two can share only part of a background, so the areas outside the outlines matter too.</li>
@@ -491,6 +521,18 @@ window.MathJax = {
 </ul>
 <p>When several images share a background, the app links them into one group and shows just enough pairs to connect them. It checks flipped, upside-down, and resized backgrounds, but not other rotations, and it skips the flipped ones when there are more than 12 images.</p>
 <p>The comparison depends on faint grain, so use the original files. Heavy JPEG compression, blurring, and strong contrast adjustment can erase the grain, and then a shared background can’t be found. A shared background can also be legitimate. One membrane is often exposed more than once or probed for several proteins, so check whether the images are described as separate experiments.</p>
+</section>
+<section id="painted-areas" class="level3">
+<h3 class="anchored" data-anchor-id="painted-areas">Painted areas</h3>
+<p>Unwanted bands or stains can be hidden under a box or brush stroke of solid gray. At normal contrast it blends in. But film and membranes always have some grain, and solid color has none, so every pixel in the painted area has exactly the same value. The app colors those areas cyan after tightening the levels, so you can compare the smooth part with the grain around it.</p>
+<p>An area is reported only if it is large, holds one exact value, and either runs directly into real grain or surrounds a soft-edged band. That leaves out blank paper, plain margins, and the solid bars in plots. Three other things can produce it:</p>
+<ul>
+<li>Software that subtracts the background, or contrast that was pushed until faint grays became one value. The flat part then usually covers the whole background, and not a box or a brushed shape.</li>
+<li>Heavy JPEG compression, which flattens small blocks. Their values differ from block to block, so most of them are ruled out.</li>
+<li>Drawings and diagrams.</li>
+</ul>
+<p>Paint that is blurred, textured, or copied from another part of the film will be missed, and so will pure black or white. If you box an area, the app reports any large flat fill inside it.</p>
+</section>
 </section>
 <section id="splices" class="level2">
 <h2 class="anchored" data-anchor-id="splices">Splices</h2>
@@ -504,9 +546,14 @@ window.MathJax = {
 </ul>
 <p>Lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.</p>
 </section>
+<section id="levels" class="level2">
+<h2 class="anchored" data-anchor-id="levels">Levels</h2>
+<p>This tab adjusts an image by hand. Everything at or below the <em>black point</em> turns black, everything at or above the <em>white point</em> turns white, and the grays in between are spread over the full range. <em>Gamma</em> lightens or darkens the middle grays. The shaded part of the histogram is the range that you keep, drawn on a square-root scale so that small counts show.</p>
+<p><em>Auto</em> finds the most common gray that has some grain and isn’t blank paper, and narrows the range around it, which usually brings out the background of a blot. Look for smooth patches, straight edges, and grain that repeats. JPEG compression adds its own pattern of small squares at this contrast, and those are normal. <em>Download PNG</em> saves the adjusted image.</p>
+</section>
 <section id="what-a-result-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-result-means">What a result means</h2>
-<p>A result shows that two pieces look the same, or that a line looks abrupt. It doesn’t show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.</p>
+<p>A result shows that two pieces look the same, that an area has no grain, or that a line looks abrupt. It doesn’t show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.</p>
 <p>Finding nothing doesn’t mean that nothing was changed. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed. Use the highest-resolution version of a figure that you can get.</p>
 </section>
 <section id="how-well-it-works" class="level2">
@@ -550,12 +597,13 @@ window.MathJax = {
 </tbody>
 </table>
 <p>So the automatic search misses about half of known duplicates and most known splices, and about one ordinary paper in seven gets a false flag. Some of the missed splices can’t be seen in the published figure, and notices often say that they appeared only after the levels were adjusted. A flag isn’t always the duplicate that the notice describes, and the comparison papers were not checked by hand, so treat these numbers as approximate. Boxing a suspicious piece finds some duplicates that the automatic search misses.</p>
-<p>The Backgrounds check was run on the same 45 comparison papers and flagged 2 of them (4%), after microscope channels were set aside as likely harmless. That shows only how often it raises a flag in ordinary papers, not how many shared backgrounds it finds or misses.</p>
+<p>The shared background check was run on the same 45 comparison papers and flagged 2 of them (4%), after microscope channels were set aside as likely harmless. The painted area check also flagged 2 of the 45, but two of its rules were changed after an earlier version flagged 5 of these papers, so expect a somewhat higher rate. These numbers show only how often the checks raise a flag in ordinary papers, not how much they find or miss.</p>
 </section>
 <section id="how-it-works" class="level2">
 <h2 class="anchored" data-anchor-id="how-it-works">How it works</h2>
 <p>For duplicates, the app finds distinctive points in each image and describes the surroundings of each one in a way that doesn’t depend on its size or rotation (SIFT; <a href="https://doi.org/10.1023/B:VISI.0000029664.99615.94">Lowe, 2004</a>). It compares the points with each other, and again with mirrored versions. When several pairs agree on one affine transformation, meaning one combination of shift, rotation, resizing, stretch, and flip, the app lines the two pieces up and refines the fit on the pixels themselves. The match is the area where the aligned pixels are locally correlated. A boxed area is also slid across each image directly, in every quarter turn, flipped or not, at three sizes.</p>
 <p>For backgrounds, the app removes bands, lettering, and lines, evens out the shading, and keeps only the fine grain. It then correlates the grain of the two images at every possible offset. Unrelated blots give similar low values everywhere. Two copies of one background give a single sharp peak. The outlines come from correlating the grain again in small patches at that offset.</p>
+<p>For painted areas, it looks for pixels whose 5 × 5 neighborhood holds a single value in all three color channels, and joins the ones that touch. It then checks what lies at the edge of each large area: real grain of about the same tone, or a band whose edge fades over several pixels.</p>
 <p>For splices, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column of a panel and keeps the lines that stand far above the rest. If a panel was enlarged, which blurs a seam, it is first shrunk to about its original resolution.</p>
 
 
