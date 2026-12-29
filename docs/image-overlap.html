@@ -381,7 +381,7 @@ window.MathJax = {
 
 <p>Scientific images sometimes contain the same piece twice, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, to look for both. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="image-overlap/overlap.css?v=d8077adf">
+<link rel="stylesheet" href="image-overlap/overlap.css?v=029d3e36">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
   <div class="as-tabs" role="tablist" aria-label="What to look for">
     <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
@@ -392,11 +392,13 @@ window.MathJax = {
       <label class="io-slot"><input type="file" accept="image/*,application/pdf,.pdf" multiple=""><span class="io-name">Choose images or a PDF</span><span class="io-hint">or drop or paste them here</span></label>
       <div class="io-pics"></div>
       <button type="button" class="btn btn-secondary io-all" hidden="">Remove all</button>
-      <div class="as-key">Try an example</div>
-      <div class="io-try">
-        <button type="button" class="btn btn-secondary" data-ex="1">One image</button>
-        <button type="button" class="btn btn-secondary" data-ex="2">Two images</button>
-        <button type="button" class="btn btn-secondary" data-ex="3">Spliced blot</button>
+      <div class="io-try io-dup">
+        <span>Examples:</span>
+        <button type="button" data-ex="1">one image</button>
+        <button type="button" data-ex="2">two images</button>
+      </div>
+      <div class="io-try io-spl">
+        <button type="button" data-ex="3">Try an example</button>
       </div>
       <div class="as-group">
         <div class="as-field">
