@@ -250,7 +250,7 @@ body.quarto-light .navbar { --mbj-nav-hist: url("data:image/svg+xml,%3Csvg xmlns
 .navbar .navbar-nav .nav-link { z-index: 0; }
 .navbar .navbar-nav .nav-link:hover::before,
 .navbar .navbar-nav .nav-link:focus-visible::before,
-.navbar .navbar-nav .nav-link.show::before { transform: translateX(var(--mbj-nav-shift, -7px)) skewX(-12deg) scaleY(0.88); opacity: 0.7; }
+.navbar .navbar-nav .nav-link.show::before { transform: translateX(var(--mbj-nav-shift, -7px)) skewX(-12deg); opacity: 0.7; }
 .navbar .navbar-nav .nav-link.active::before { transform: translateX(var(--mbj-nav-shift, -7px)) skewX(-12deg); opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .navbar .navbar-nav .nav-link::before { transition: none; }
