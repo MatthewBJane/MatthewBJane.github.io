@@ -39,16 +39,19 @@
 }
 
 body.quarto-light {
-  --mbj-bg: #ffffff;
+  --mbj-bg: #f8f5ef;                        /* warm off-white, easier on the eyes than #fff */
+  --mbj-raised: #fdfbf7;                    /* menus, panels, search: a step lighter */
+  --bs-body-bg: #f8f5ef;                    /* Bootstrap and the simulators read this one */
+  --bs-body-bg-rgb: 248, 245, 239;
   --mbj-text: #1d2125;
   --mbj-muted: #5f6b76;
   --mbj-grey: #8a949e;
-  --mbj-line: #dde2e6;
-  --mbj-grid: #eef1f3;
-  --mbj-code-bg: #f4f6f8;
+  --mbj-line: #dcd8cf;
+  --mbj-grid: #ebe7de;
+  --mbj-code-bg: #f0ece3;
   --mbj-accent: #03e5ff;                    /* lines, fills, rules */
   --mbj-accent-wash: rgba(3, 229, 255, 0.14);
-  --mbj-ink: #0b7f97;                       /* accent strong enough for text */
+  --mbj-ink: #097085;                       /* accent strong enough for text */
   --mbj-second-ink: #a13ba1;                /* magenta strong enough for text */
   --mbj-title: #1d2125;
 }
@@ -81,8 +84,15 @@ body {
   background-color: var(--mbj-bg);
   -webkit-font-smoothing: antialiased;
 }
-body.quarto-light { background-color: #ffffff; }
+body.quarto-light { background-color: var(--mbj-bg); }
 body.quarto-dark  { background-color: #222222; }
+/* nothing pure white left on the page: tables take its color, and blog figures
+   saved on white blend into it */
+body.quarto-light main table { --bs-table-bg: transparent; background-color: transparent !important; }
+body.quarto-light #quarto-appendix { background-color: transparent !important; }
+body.quarto-light main img[src*="figures/"],
+body.quarto-light main img[src*="figure-html/"],
+body.quarto-light main img[src*="images/table"] { mix-blend-mode: multiply; }
 
 h1, h2, h3, h4, h5, h6,
 .h1, .h2, .h3, .h4, .h5, .h6 {
@@ -668,12 +678,12 @@ div.sourceCode pre { background: transparent !important; border-left: 0 !importa
 .code-copy-button .bi { color: var(--mbj-grey) !important; }
 
 body.quarto-light code span.kw, body.quarto-light code span.cf { color: #8f3c8f; }
-body.quarto-light code span.fu                                  { color: #0b7f97; }
+body.quarto-light code span.fu                                  { color: #097085; }
 body.quarto-light code span.st, body.quarto-light code span.ch,
 body.quarto-light code span.ss, body.quarto-light code span.vs  { color: #4f7200; }
 body.quarto-light code span.dv, body.quarto-light code span.fl,
-body.quarto-light code span.bn, body.quarto-light code span.cn  { color: #b0501a; }
-body.quarto-light code span.co, body.quarto-light code span.do  { color: #77818a; font-style: italic; }
+body.quarto-light code span.bn, body.quarto-light code span.cn  { color: #a84a16; }
+body.quarto-light code span.co, body.quarto-light code span.do  { color: #646d75; font-style: italic; }
 body.quarto-light code span.op, body.quarto-light code span.ot  { color: #5f6b76; }
 body.quarto-light code span.at                                  { color: #6d4fb3; }
 body.quarto-dark code span.kw, body.quarto-dark code span.cf    { color: #e39be0; }
@@ -822,7 +832,7 @@ main .badge.rounded-pill {
     width: min(80vw, 320px);
     box-sizing: border-box;
     padding: 4.5rem 1.1rem 1.5rem;
-    background: #ffffff;
+    background: var(--mbj-raised);
     border-left: 1px solid #c9d0d6;
     overflow-y: auto;
     transform: translateX(100%);
@@ -870,7 +880,7 @@ main .badge.rounded-pill {
   }
   body.mbj-panel-open .mbj-panel-toggle {   /* solid once the panel is open */
     right: min(80vw, 320px);
-    background: #ffffff;
+    background: var(--mbj-raised);
     border-color: #8a949e;
     color: #8a949e;
   }
@@ -921,7 +931,7 @@ html[data-bs-theme="light"] .aa-DetachedContainer,
 html[data-bs-theme="light"] .aa-Panel,
 body.quarto-light .aa-DetachedContainer,
 body.quarto-light .aa-Panel {
-  background: #ffffff !important;
+  background: var(--mbj-raised, #fdfbf7) !important;
   color: #222222 !important;
 }
 html[data-bs-theme="dark"] .aa-DetachedContainer,
@@ -946,8 +956,8 @@ body.quarto-dark .aa-Panel {
   background: transparent !important;
 }
 .aa-DetachedContainer, .aa-DetachedFormContainer, .aa-Form, .aa-InputWrapper {
-  --aa-background-color-rgb: 255, 255, 255;
-  --aa-input-background-color-rgb: 255, 255, 255;
+  --aa-background-color-rgb: 253, 251, 247;
+  --aa-input-background-color-rgb: 253, 251, 247;
 }
 body.quarto-dark .aa-DetachedContainer,
 body.quarto-dark .aa-DetachedFormContainer,
@@ -1072,7 +1082,7 @@ body.quarto-dark .search-result-title { color: #f2f5f7 !important; }
   font-family: var(--mbj-mono) !important;
   font-size: 0.64rem !important;
   font-weight: 700 !important;
-  color: #0b7f97 !important;
+  color: #097085 !important;
   margin: 0 0 0.2rem !important;
   opacity: 1 !important;
 }

@@ -197,7 +197,7 @@
     clone.setAttribute("xmlns", NS); clone.setAttribute("viewBox", "0 " + (-head) + " " + W + " " + (H + head));
     clone.setAttribute("width", W); clone.setAttribute("height", H + head);
     var bg = document.createElementNS(NS, "rect");
-    bg.setAttribute("x", 0); bg.setAttribute("y", -head); bg.setAttribute("width", W); bg.setAttribute("height", H + head); bg.setAttribute("fill", bs.backgroundColor);
+    bg.setAttribute("x", 0); bg.setAttribute("y", -head); bg.setAttribute("width", W); bg.setAttribute("height", H + head); bg.setAttribute("fill", document.body.classList.contains("quarto-light") ? "#ffffff" : bs.backgroundColor);
     clone.insertBefore(bg, clone.firstChild);
     var tx = document.createElementNS(NS, "text");
     tx.setAttribute("x", M.l); tx.setAttribute("y", -12);

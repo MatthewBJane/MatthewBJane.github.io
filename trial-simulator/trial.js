@@ -480,7 +480,7 @@
     clone.setAttribute("xmlns", NS); clone.setAttribute("viewBox", (-pad) + " " + (-head) + " " + (W + 2 * pad) + " " + (H + head + pad));
     clone.setAttribute("width", W + 2 * pad); clone.setAttribute("height", H + head + pad);
     var bg = document.createElementNS(NS, "rect");
-    bg.setAttribute("x", -pad); bg.setAttribute("y", -head); bg.setAttribute("width", W + 2 * pad); bg.setAttribute("height", H + head + pad); bg.setAttribute("fill", bs.backgroundColor);
+    bg.setAttribute("x", -pad); bg.setAttribute("y", -head); bg.setAttribute("width", W + 2 * pad); bg.setAttribute("height", H + head + pad); bg.setAttribute("fill", document.body.classList.contains("quarto-light") ? "#ffffff" : bs.backgroundColor);
     clone.insertBefore(bg, clone.firstChild);
     var tx = document.createElementNS(NS, "text");
     tx.setAttribute("x", 0); tx.setAttribute("y", -12);
