@@ -45,7 +45,7 @@ website:
           - href: posc-simulator.qmd
             text: POSC Simulator
           - href: image-overlap.qmd
-            text: Image Overlap Finder
+            text: Image Forensics Suite
       - href: https://auditclinicalevidence.org
         text: ACE
         aria-label: "Audit Clinical Evidence (ACE), opens another site"

@@ -1,4 +1,4 @@
-/* Image Overlap Finder (image-overlap.qmd): page, animation, and GIF export.
+/* Image Forensics Suite (image-overlap.qmd): page, animation, and GIF export.
    The analysis is in engine.js (run in a Web Worker), the GIF writer in gif.js.
    PDFs are read with pdf.js, which is loaded only when someone adds one. */
 (function () {

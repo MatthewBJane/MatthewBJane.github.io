@@ -1,4 +1,4 @@
-/* Image Overlap Finder: the matching engine (no dependencies).
+/* Image Forensics Suite: the matching engine (no dependencies).
    OverlapEngine() is self-contained, so overlap.js can turn it into a Web Worker
    from its source text, and Node can load it for tests.
 

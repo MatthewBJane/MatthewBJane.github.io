@@ -1,5 +1,5 @@
 ---
-title: "Image Overlap Finder"
+title: "Image Forensics Suite"
 description: "Finds duplicated pieces, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one."
 toc: false
 page-layout: full
