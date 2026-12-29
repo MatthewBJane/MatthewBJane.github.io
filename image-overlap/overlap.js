@@ -8,7 +8,7 @@
   var MAX = 2400, MANY = 24, PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
   var $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
   var pics = [], worker = null, found = [], partial = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
-  var tab = "copies", scope = "all", boxes = [], look = 0, loading = 0;
+  var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0;
   var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true };
   var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), pick = $(".io-pick"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -162,7 +162,7 @@
   /* ---------- searching ---------- */
   function say(t, bad) { var s = $(".io-status"); s.textContent = t; s.classList.toggle("is-bad", !!bad); s.hidden = !t; }
   function halt() { if (worker) { worker.terminate(); worker = null; } app.classList.remove("is-busy"); $(".io-stop").hidden = true; }
-  function clearResults() { stop(); found = []; partial = []; scene = null; app.classList.remove("has-match"); }
+  function clearResults() { stop(); found = []; all = []; extra = false; $(".io-more").hidden = true; partial = []; scene = null; app.classList.remove("has-match"); }
   // after any change: search right away, or wait for boxes
   function begin() {
     halt(); clearResults(); drawPick();
@@ -170,6 +170,7 @@
     if (scope === "boxes") return say("");
     search();
   }
+  function so() { var n = partial.filter(function (m) { return m.kind === "copy"; }).length; return n ? " " + n + (n > 1 ? " matches" : " match") + " so far." : ""; }
   function search() {
     halt(); clearResults(); if (!pics.length) return;
     app.classList.add("is-busy"); say("Searching…");
@@ -178,7 +179,7 @@
     worker = new Worker(url); drawPick(); $(".io-stop").hidden = pics.length < 3;
     worker.onmessage = function (e) {
       if (e.data.some) { partial = e.data.some; return; }
-      if (e.data.say) return say(e.data.say + "…" + (partial.length ? " " + partial.length + (partial.length > 1 ? " matches" : " match") + " so far." : ""));
+      if (e.data.say) return say(e.data.say + "…" + so());
       URL.revokeObjectURL(url); halt(); drawPick();
       if (e.data.fail) return say(oops, true);
       finish(e.data.done.matches);
@@ -187,15 +188,27 @@
     var data = pics.map(pixels);
     worker.postMessage({ mode: tab, pics: data, panels: opt.panels, boxes: scope === "boxes" ? boxes : [], pages: pics.map(function (p) { return p.page || null; }) }, data.map(function (d) { return d.data.buffer; }));
   }
+  // Matches with an everyday explanation stay out of the way until someone asks for them.
+  var WHY = {
+    print: "This looks like text, a frame, or part of a plot, which often repeats for ordinary reasons.",
+    channels: "The two pieces differ in color, so they may be separate channels, or a channel and the merged image, of the same field.",
+    inset: "One piece is a magnified version of the other in the same figure, so it may be a labeled inset."
+  };
   function finish(list) {
-    found = list; cur = 0;
+    all = list; cur = 0;
+    var odd = all.filter(function (m) { return !m.kind || m.kind === "copy"; }), rest = all.length - odd.length;
+    found = extra ? all : odd;
+    var more = $(".io-more"); more.hidden = !rest; more.textContent = extra ? "Hide likely harmless matches" : "Show " + rest + " likely harmless " + (rest > 1 ? "matches" : "match");
+    if (!found.length) { stop(); scene = null; app.classList.remove("has-match"); }
+    if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + " like text, plots, or color channels of the same image.");
     if (!found.length) return say(tab === "splices" ? "No straight seams found." : scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.");
     say(""); app.classList.add("has-match"); show(0);
     if (scope === "boxes" || matchMedia("(max-width: 860px)").matches) $(".io-result").scrollIntoView({ behavior: still ? "auto" : "smooth" });
   }
 
   /* ---------- results ---------- */
-  function sentence(m) {
+  function sentence(m) { return line(m) + (WHY[m.kind] ? " " + WHY[m.kind] : ""); }
+  function line(m) {
     var h = m.how, p = [];
     if (h.flip) p.push("flipped " + (h.flip === "horizontal" ? "left to right" : "top to bottom"));
     if (Math.abs(h.angle) >= 0.5) p.push("rotated " + Math.abs(h.angle).toFixed(Math.abs(h.angle % 1) < 0.15 || Math.abs(h.angle % 1) > 0.85 ? 0 : 1) + "°" + (Math.abs(h.angle) > 179.5 ? "" : h.angle > 0 ? " clockwise" : " counterclockwise"));
@@ -437,6 +450,7 @@
   ["dragover", "drop"].forEach(function (n) { window.addEventListener(n, function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0) e.preventDefault(); }); });
   document.addEventListener("paste", function (e) { if (e.clipboardData && e.clipboardData.files.length) take(Array.prototype.slice.call(e.clipboardData.files)); });
   app.querySelectorAll("[data-ex]").forEach(function (b) { b.addEventListener("click", function () { example(+b.dataset.ex); }); });
+  $(".io-more").addEventListener("click", function () { extra = !extra; finish(all); });
   $(".io-all").addEventListener("click", function () { if (loading) return; pics = []; boxes = []; look = 0; thumbs(); begin(); });
   $(".io-go").addEventListener("click", search);
   $(".io-unbox").addEventListener("click", function () { boxes = []; begin(); });

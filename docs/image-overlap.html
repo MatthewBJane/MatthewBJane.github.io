@@ -381,7 +381,7 @@ window.MathJax = {
 
 <p>Scientific images sometimes contain the same piece twice, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, to look for both. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="image-overlap/overlap.css?v=2dfa747d">
+<link rel="stylesheet" href="image-overlap/overlap.css?v=d8077adf">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
   <div class="as-tabs" role="tablist" aria-label="What to look for">
     <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
@@ -430,6 +430,7 @@ window.MathJax = {
       </div>
       <p class="io-status" role="status"></p>
       <button type="button" class="btn btn-secondary io-stop" hidden="">Stop and show what was found</button>
+      <button type="button" class="btn btn-secondary io-more" hidden=""></button>
       <div class="io-result">
         <div class="as-toolbar">
           <div class="as-seg io-dup" role="radiogroup" aria-label="Animation">
@@ -450,9 +451,9 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=c1ad17f2"></script>
+<script src="image-overlap/engine.js?v=8f589dec"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/overlap.js?v=80e704dc"></script>
+<script src="image-overlap/overlap.js?v=e90f6a7c"></script>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
@@ -467,24 +468,73 @@ window.MathJax = {
 <li><em>Overlay</em> puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.</li>
 <li><em>Correlation</em> is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.</li>
 <li><em>Skip text and plots</em> limits the search to photos, blots, and other solid panels when the image is a figure on a white page. Without it, repeated labels and axes show up as matches.</li>
+<li><em>Likely harmless matches</em> are kept out of the results unless you ask to see them. These are repeated text, frames, and plots, the color channels of one microscope field (such as DAPI and the merged image), and magnified insets. The sorting can be wrong, so look through them if you suspect a figure.</li>
 <li><em>Match brightness and contrast</em> adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values.</li>
 </ul>
 </section>
 <section id="splices" class="level2">
 <h2 class="anchored" data-anchor-id="splices">Splices</h2>
-<p>The app looks for straight vertical or horizontal lines inside a panel where the pixels on one side don’t continue into the other. The arrow moves along the line, and <em>Boost contrast</em> stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends.</p>
-<p>Borders also break an image abruptly, so the app rules them out in three ways. It ignores the edges of each panel. It ignores drawn lines, which are darker or lighter than both of their sides. It also ignores places where one side is a flat color, such as a gap between panels. Some still get through, such as gridlines in a plot, the sharp edge of a gel lane, or two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.</p>
+<p>The app looks for straight vertical lines inside a panel where the pixels on one side don’t continue into the other, which is what is left when lanes from different places are joined. The arrow moves along the line, and <em>Boost contrast</em> stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends. Horizontal lines are checked only in areas that you box, because in testing they were almost always the edges of bands or panels.</p>
+<p>Borders and bands also break an image abruptly, so a line has to pass several checks:</p>
+<ul>
+<li>It isn’t a printed line, a letter, a frame, or the edge of blank paper.</li>
+<li>It is only a pixel or two wide. The edge of a band or a lane fades over several pixels.</li>
+<li>It continues through the empty background between bands, and covers most of the height of the panel.</li>
+<li>It doesn’t repeat at even spacing, as JPEG blocks and enlarged pixels do.</li>
+</ul>
+<p>Lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.</p>
 </section>
 <section id="what-a-result-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-result-means">What a result means</h2>
 <p>A result shows that two pieces look the same, or that a line looks abrupt. It doesn’t show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.</p>
 <p>Finding nothing doesn’t mean that nothing was changed. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed. Use the highest-resolution version of a figure that you can get.</p>
-<p>The app was tested on published figures that were later corrected for duplicated panels, including examples from <a href="https://doi.org/10.1128/mBio.00809-16">Bik et al.&nbsp;(2016)</a>, and on the examples of altered blots in <a href="https://doi.org/10.1083/jcb.200406019">Rossner and Yamada (2004)</a>.</p>
+</section>
+<section id="how-well-it-works" class="level2">
+<h2 class="anchored" data-anchor-id="how-well-it-works">How well it works</h2>
+<p>The app was tested on published figures that it had not been tuned on. The problem papers came from corrections, retractions, and expressions of concern in PLOS journals that name the figure with the duplicated or spliced panels. The comparison papers were chosen at random from PLOS ONE articles with western blots and microscopy, and had no such notice in the set. All settings were fixed on one half of the papers, and these are the results for the other half.</p>
+<table class="table-striped caption-top table">
+<caption>One or two figures were checked per paper, with no boxed areas.</caption>
+<thead>
+<tr class="header">
+<th></th>
+<th style="text-align: right;">Papers</th>
+<th style="text-align: right;">App flagged something</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Duplicated micrographs</td>
+<td style="text-align: right;">35</td>
+<td style="text-align: right;">17 (49%)</td>
+</tr>
+<tr class="even">
+<td>Duplicated blots</td>
+<td style="text-align: right;">35</td>
+<td style="text-align: right;">16 (46%)</td>
+</tr>
+<tr class="odd">
+<td>Comparison papers, duplicates</td>
+<td style="text-align: right;">45</td>
+<td style="text-align: right;">6 (13%)</td>
+</tr>
+<tr class="even">
+<td>Spliced blots</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">12 (30%)</td>
+</tr>
+<tr class="odd">
+<td>Comparison papers, splices</td>
+<td style="text-align: right;">45</td>
+<td style="text-align: right;">7 (16%)</td>
+</tr>
+</tbody>
+</table>
+<p>So the automatic search misses about half of known duplicates and most known splices, and about one ordinary paper in seven gets a false flag. Some of the missed splices can’t be seen in the published figure, and notices often say that they appeared only after the levels were adjusted. A flag isn’t always the duplicate that the notice describes, and the comparison papers were not checked by hand, so treat these numbers as approximate. Boxing a suspicious piece finds some duplicates that the automatic search misses.</p>
 </section>
 <section id="how-it-works" class="level2">
 <h2 class="anchored" data-anchor-id="how-it-works">How it works</h2>
 <p>For duplicates, the app finds distinctive points in each image and describes the surroundings of each one in a way that doesn’t depend on its size or rotation (SIFT; <a href="https://doi.org/10.1023/B:VISI.0000029664.99615.94">Lowe, 2004</a>). It compares the points with each other, and again with mirrored versions. When several pairs agree on one affine transformation, meaning one combination of shift, rotation, resizing, stretch, and flip, the app lines the two pieces up and refines the fit on the pixels themselves. The match is the area where the aligned pixels are locally correlated. A boxed area is also slid across each image directly, in every quarter turn, flipped or not, at three sizes.</p>
-<p>For splices, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column and row of a panel and keeps the lines that stand far above the rest.</p>
+<p>For splices, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column of a panel and keeps the lines that stand far above the rest. If a panel was enlarged, which blurs a seam, it is first shrunk to about its original resolution.</p>
 
 
 </section>
