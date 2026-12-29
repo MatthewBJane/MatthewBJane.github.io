@@ -132,6 +132,22 @@
     }
     g.putImageData(d, 0, 0); return c;
   }
+  // five bands with uneven edges; the last is the second one, mirrored and a little darker
+  function oddBands(w, h) {
+    var seed = 77; function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    var c = newCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true }), d = g.createImageData(w, h), f = film(w, h, 12), v = new Float32Array(w * h), S = [], k, x, y, i;
+    for (k = 0; k < 5; k++) S.push(k === 4 ? S[1] : [0, 1, 2, 3, 4, 5].map(function () { return rnd() - 0.5; }));
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) v[y * w + x] = 214 + f[y * w + x] * 0.8;
+    S.forEach(function (s, k) {
+      var cx = 62 + 98 * k, cy = 128 + [0, 4, -3, 3, 0][k], m = k === 4 ? -1 : 1;
+      for (y = 60; y < 200; y++) for (x = Math.max(0, cx - 48); x < Math.min(w, cx + 48); x++) {
+        var u = m * (x - cx) / 34, mid = 5 * s[0] * u + 9 * s[1] * Math.sin(2.6 * u + 4 * s[2]), half = 8 + 6 * s[3] * u + 5 * s[4] * Math.cos(5 * u + 6 * s[5]);
+        var edge = 1 / (1 + Math.exp((Math.abs(y - cy - mid) - half) / 1.3)) / (1 + Math.exp((Math.abs(u) - 1) * 16)); v[y * w + x] -= (k === 4 ? 178 : 150) * edge;
+      }
+    });
+    for (i = 0; i < w * h; i++) { d.data[4 * i] = d.data[4 * i + 1] = d.data[4 * i + 2] = v[i] + (rnd() - 0.5) * 2; d.data[4 * i + 3] = 255; }
+    g.putImageData(d, 0, 0); return c;
+  }
   function example(n) {
     var g, c, a; if (loading) return;
     halt(); boxes = []; look = 0; demo = true;
@@ -146,6 +162,8 @@
       a.getContext("2d").drawImage(c, 0, 0, 500, 400, 0, 0, 500, 400);
       g = b.getContext("2d"); g.filter = "brightness(0.8)"; g.translate(500, 400); g.rotate(Math.PI); g.drawImage(c, 310, 130, 500, 400, 0, 0, 500, 400);
       pics = [toPic(a, 500, 400, "Simulated image 1"), toPic(b, 500, 400, "Simulated image 2")];
+    } else if (n === 7) {
+      pics = [toPic(oddBands(520, 260), 520, 260, "Simulated blot")];
     } else if (n > 4) {
       a = film(300, 420, 3); c = lanes(300, 420, a, a, 61, 0); g = c.getContext("2d");
       g.fillStyle = "rgb(228,228,228)"; g.fillRect(150, 190, 118, 150);
@@ -228,7 +246,7 @@
     var more = $(".io-more"); more.hidden = !rest; more.textContent = extra ? "Hide likely harmless matches" : "Show " + rest + " likely harmless " + (rest > 1 ? "matches" : "match");
     if (!found.length) { stop(); scene = null; app.classList.remove("has-match"); }
     if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + (tab === "blots" ? " like channels of one microscope field." : " like text, plots, or color channels of the same image."));
-    if (!found.length) return say(tab === "splices" ? "No straight seams found." : tab === "blots" ? "No " + (pics.length > 1 ? "shared backgrounds" : "repeated background") + ", painted areas, or seams found." + (blank ? " " + (blank === pics.length ? (blank > 1 ? "These images have" : "This image has") : blank + (blank > 1 ? " images have" : " image has")) + " too little background detail to compare." : "") : scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.");
+    if (!found.length) return say(tab === "splices" ? "No straight seams found." : tab === "blots" ? "No " + (pics.length > 1 ? "shared backgrounds" : "repeated background") + ", repeated bands, painted areas, or seams found." + (blank ? " " + (blank === pics.length ? (blank > 1 ? "These images have" : "This image has") : blank + (blank > 1 ? " images have" : " image has")) + " too little background detail to compare." : "") : scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.");
     say(""); app.classList.add("has-match"); show(0);
     if (scope === "boxes" || matchMedia("(max-width: 860px)").matches) $(".io-result").scrollIntoView({ behavior: still ? "auto" : "smooth" });
   }
@@ -261,6 +279,9 @@
     } else if (seam) {
       tiles = [["Seam", m.turned ? "Horizontal" : "Vertical"], ["Length", Math.round(m.to - m.from) + " px"], ["Share of panel", Math.round(100 * Math.min(1, m.full)) + "%"]];
       text = "The arrow follows a straight " + (m.turned ? "horizontal" : "vertical") + " line where the pixels on either side don't continue into each other" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ".";
+    } else if (what === "band") {
+      tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Outline that matches", Math.round(100 * m.outline) + "%"], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Resized", Math.abs(h.scale - 1) < 0.03 ? "No" : Math.round(h.scale * 100) + "%"]];
+      text = line(m).replace("The magenta piece matches the cyan piece", m.part ? "Most of the magenta band matches the cyan band" : "The magenta band matches the cyan band") + (m.part ? " Part of it differs, so one of them may have been edited." : "") + (m.own ? " For comparison, " + Math.round(100 * m.own) + "% of the outline matches when a band is laid over its own mirror image." : "") + (m.count > 2 ? " " + m.count + " bands are linked as copies of one another." : "");
     } else if (what === "background") {
       tiles = [["Correlation", m.r.toFixed(2).replace(/^0/, "")], ["Background shared", Math.round(100 * m.share) + "%"], ["Above chance", m.z.toFixed(0) + " SD"], ["Flipped", h.flip ? "Yes" : "No"], ["Resized", Math.abs(h.scale - 1) < 0.02 ? "No" : Math.round(h.scale * 100) + "%"]];
       text = shared(m) + (WHY[m.kind] ? " " + WHY[m.kind] : "");
@@ -272,8 +293,8 @@
     $(".io-say").textContent = text; canvas.setAttribute("aria-label", "Animation. " + text);
     $(".io-list").hidden = found.length < 2;
     var count = {};
-    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), c = count[y] = (count[y] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? "Seam " + c : y === "paint" ? "Painted " + (pics.length > 1 ? f.pic + 1 : c) : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
-    $(".io-whole").hidden = seam || what === "paint" || m.a === m.b;
+    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), c = count[y] = (count[y] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? "Seam " + c : y === "paint" ? "Painted " + (pics.length > 1 ? f.pic + 1 : c) : y === "band" ? "Band " + c : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
+    $(".io-whole").hidden = seam || what === "paint" || what === "band" || m.a === m.b;
     build();
   }
 
@@ -291,10 +312,10 @@
     var c = Math.cos(th), n = Math.sin(th);
     return { th: th, a: s * Math.hypot(M[0], M[3]), b: c * M[1] + n * M[4], d: -n * M[1] + c * M[4] };
   }
-  function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : tab === "blots" ? "background" : "copy"; }
+  function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : tab === "blots" ? "background" : "copy"; }
   function build() { var y = type(found[cur]); if (y === "seam") buildSeam(); else if (y === "paint") buildPaint(); else buildCopy(); }
   function buildCopy() {
-    var m = found[cur], two = m.a !== m.b, A = pics[m.a], B = pics[m.b], whole = two && opt.whole;
+    var m = found[cur], two = m.a !== m.b, A = pics[m.a], B = pics[m.b], whole = two && opt.whole && m.kind !== "band";
     var S = { A: A, B: B, m: m, two: two, whole: whole }, pad = Math.max(6, 0.1 * Math.max(m.box[2] - m.box[0], m.box[3] - m.box[1]));
     S.boxA = corners(m.box); S.boxB = S.boxA.map(function (p) { return pt(m.T, p); });
     S.cut = whole ? corners([0, 0, B.w, B.h]) : corners(grow(m.box, pad)).map(function (p) { return pt(m.T, p); });
@@ -319,9 +340,9 @@
     var nw = near[2] - near[0], nh = near[3] - near[1];
     near = nw / nh < ar ? grow(near, (nh * ar - nw) / 2, 0) : grow(near, 0, (nw / ar - nh) / 2);
     S.near = opt.zoom ? near : S.all;
-    if (tab === "blots") S.edge = edges(m.cells);
+    if (m.shape) S.edge = edges(m.shape); else if (type(m) === "background") S.edge = edges(m.cells);
     // the moving copy, with its brightness fitted to the other piece, and its negative
-    var img = B.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, B.w, B.h), d = img.data, bg = tab === "blots", tone = opt.level && !(bg && opt.tight) ? curve(m, A, B, bg) : null, neg = new ImageData(B.w, B.h), n = neg.data;
+    var img = B.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, B.w, B.h), d = img.data, bg = type(m) === "background", tone = opt.level && !(bg && opt.tight) ? curve(m, A, B, bg) : null, neg = new ImageData(B.w, B.h), n = neg.data;
     for (var i = 0; i < d.length; i++) {
       if ((i & 3) === 3) { n[i] = 255; continue; }
       if (tone) d[i] = tone[d[i]]; n[i] = 255 - d[i];
@@ -414,7 +435,7 @@
   function edges(c) {
     var e = [], at = function (x, y) { return x >= 0 && y >= 0 && x < c.w && y < c.h && c.on[y * c.w + x]; };
     for (var y = 0; y < c.h; y++) for (var x = 0; x < c.w; x++) if (at(x, y)) {
-      var l = x * c.sx, r = l + c.sx, t = y * c.sy, b = t + c.sy;
+      var l = (c.x || 0) + x * c.sx, r = l + c.sx, t = (c.y || 0) + y * c.sy, b = t + c.sy;
       if (!at(x, y - 1)) e.push([[l, t], [r, t]]); if (!at(x, y + 1)) e.push([[l, b], [r, b]]);
       if (!at(x - 1, y)) e.push([[l, t], [l, b]]); if (!at(x + 1, y)) e.push([[r, t], [r, b]]);
     }
@@ -588,7 +609,7 @@
       b.textContent = "Making GIF " + Math.round(100 * i / list.length) + "%";
       if (i < list.length) return setTimeout(next, 0);
       var a = document.createElement("a"), url = URL.createObjectURL(new Blob([gif.end()], { type: "image/gif" }));
-      a.href = url; a.download = "image-" + (scene.seam ? "seam" : scene.paint ? "painted-area" : (tab === "blots" ? "background-" : "overlap-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : "") + ".gif"; document.body.appendChild(a); a.click(); a.remove();
+      a.href = url; a.download = "image-" + (scene.seam ? "seam" : scene.paint ? "painted-area" : (tab === "blots" ? (scene.m.kind === "band" ? "band-" : "background-") : "overlap-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : "") + ".gif"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
       b.disabled = false; b.textContent = "Download GIF"; if (was) play();
     })();

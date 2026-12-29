@@ -1166,6 +1166,181 @@ function OverlapEngine() {
     return c;
   }
 
+  /* ---------- repeated bands ----------
+     Neighboring bands look alike by nature, so likeness alone proves little. Every pair of bands is
+     lined up exactly, in four orientations, with one gain and offset. A pair counts only when the
+     two agree far better than either agrees with its own mirror images, which is what an ordinary,
+     nearly symmetric band can't do. A reweighted fit still finds copies with one edited part. */
+  var Bands = (function () {
+    function box(a,w,h,rx,ry){var b=new Float32Array(a.length),c=new Float32Array(a.length),x,y,s,n,m=Math.min,M=Math.max;n=2*rx+1;
+      for(y=0;y<h;y++){var o=y*w;s=0;for(x=-rx;x<=rx;x++)s+=a[o+M(0,m(w-1,x))];for(x=0;x<w;x++){b[o+x]=s/n;s+=a[o+m(w-1,x+rx+1)]-a[o+M(0,x-rx)]}}n=2*ry+1;
+      for(x=0;x<w;x++){s=0;for(y=-ry;y<=ry;y++)s+=b[M(0,m(h-1,y))*w+x];for(y=0;y<h;y++){c[y*w+x]=s/n;s+=b[m(h-1,y+ry+1)*w+x]-b[M(0,y-ry)*w+x]}}return c}
+    function ext(a,w,h,r,sign){ // running max (sign 1) or min (-1), square window
+      var b=new Float32Array(a.length),c=new Float32Array(a.length),q=new Int32Array(Math.max(w,h)+1),x,y,hd,tl;
+      for(y=0;y<h;y++){hd=tl=0;for(x=0;x<w+r;x++){if(x<w){var v=sign*a[y*w+x];while(tl>hd&&sign*a[y*w+q[tl-1]]<=v)tl--;q[tl++]=x}if(q[hd]<x-2*r)hd++;if(x>=r)b[y*w+x-r]=a[y*w+q[hd]]}}
+      for(x=0;x<w;x++){hd=tl=0;for(y=0;y<h+r;y++){if(y<h){var v2=sign*b[y*w+x];while(tl>hd&&sign*b[q[tl-1]*w+x]<=v2)tl--;q[tl++]=y}if(q[hd]<y-2*r)hd++;if(y>=r)c[(y-r)*w+x]=b[q[hd]*w+x]}}return c}
+    function comps(D,w,h,th,inside){var L=new Int32Array(w*h),st=new Int32Array(w*h),out=[],i,id=0;
+      function go(i0){var top=0,c={id:++id,px:[],x0:w,y0:h,x1:0,y1:0,peak:0};st[top++]=i0;L[i0]=id;while(top){var i=st[--top],x=i%w,y=(i/w)|0;c.px.push(i);if(D[i]>c.peak)c.peak=D[i];if(x<c.x0)c.x0=x;if(x>c.x1)c.x1=x;if(y<c.y0)c.y0=y;if(y>c.y1)c.y1=y;
+        if(x&&!L[i-1]&&D[i-1]>th&&(!inside||inside[i-1])){L[i-1]=id;st[top++]=i-1}if(x<w-1&&!L[i+1]&&D[i+1]>th&&(!inside||inside[i+1])){L[i+1]=id;st[top++]=i+1}if(y&&!L[i-w]&&D[i-w]>th&&(!inside||inside[i-w])){L[i-w]=id;st[top++]=i-w}if(y<h-1&&!L[i+w]&&D[i+w]>th&&(!inside||inside[i+w])){L[i+w]=id;st[top++]=i+w}}return c}
+      if(inside&&inside.list)inside.list.forEach(function(i){if(!L[i]&&D[i]>th)out.push(go(i))});else for(i=0;i<w*h;i++)if(!L[i]&&D[i]>th)out.push(go(i));return out}
+    // dark bands on a lighter film
+    function find(g,boxes){
+      if(!boxes)return find1(g);
+      var out=[];boxes.forEach(function(b){var x0=b[0]+2,y0=b[1]+2,w=b[2]-b[0]-4,h=b[3]-b[1]-4;if(w<30||h<14)return;var d=new Float32Array(w*h);for(var y=0;y<h;y++)for(var x=0;x<w;x++)d[y*w+x]=g.d[(y+y0)*g.w+x+x0];
+        var u=[];for(y=0;y<d.length;y+=7)u.push(d[y]);u.sort(function(p,q){return p-q});if(u[u.length>>1]<70)return;      // dark field
+        find1({w:w,h:h,d:d}).forEach(function(c){c.ox=x0;c.oy=y0;out.push(c)})});
+      // panels of plain even gray are easy to miss, so look at the rest of the picture too
+      find1(g).forEach(function(c){var x=(c.x0+c.x1)/2,y=(c.y0+c.y1)/2;if(!boxes.some(function(b){return x>b[0]&&x<b[2]&&y>b[1]&&y<b[3]}))out.push(c)});return out}
+    function find1(g){
+      var w=g.w,h=g.h,d=g.d,s=box(d,w,h,1,1),R=Math.max(6,Math.round(h<170?h*.42:Math.max(24,Math.min(w,h)*.06))),B=box(ext(ext(s,w,h,R,1),w,h,R,-1),w,h,R>>1,R>>1),D=new Float32Array(w*h),i,out=[];
+      for(i=0;i<D.length;i++)D[i]=B[i]-d[i];
+      function split(c,depth){
+        var W=c.x1-c.x0+1,H=c.y1-c.y0+1;
+        if(depth<5&&W>10){for(var k=0;k<5;k++){var th=c.th+(c.peak-c.th)*[.2,.35,.5,.65,.8][k],ins=split.m;c.px.forEach(function(i){ins[i]=1});ins.list=c.px;var q=comps(D,w,h,th,ins).filter(function(u){return u.px.length>=Math.max(20,0.12*c.px.length)&&u.x1-u.x0>=8});c.px.forEach(function(i){ins[i]=0});
+          if(q.length>1){q.forEach(function(u){u.th=th;split(u,depth+1)});return}}}
+        out.push(c)}
+      split.m=new Uint8Array(w*h);
+      comps(D,w,h,16).forEach(function(c){if(c.px.length<50||c.peak<28)return;c.th=16;split(c,0)});
+      // bands: wide enough, soft edges, not printing
+      out=out.filter(function(c){var W=c.x1-c.x0+1,H=c.y1-c.y0+1;if(W<14||H<5||W/H<0.9||W/H>16||(W>0.6*w&&(c.x0<2||c.x1>w-3))||c.px.length<0.42*W*H)return false;
+        var hard=0,n=0,x,y;for(x=c.x0+(W>>2);x<=c.x1-(W>>2);x+=Math.max(1,W>>4)){var best=0;for(y=Math.max(1,c.y0-4);y<=Math.min(h-1,c.y1+4);y++)best=Math.max(best,Math.abs(d[y*w+x]-d[(y-1)*w+x]));hard+=best/c.peak;n++}c.hard=hard/n;if(c.hard>=0.62||W/H<1.15)return false;
+        // letters are thin strokes, bands are solid
+        var t=new Float32Array(W*H),deep=0,i;for(y=0;y<H;y++)for(x=0;x<W;x++){i=y*W+x;if(D[(y+c.y0)*w+x+c.x0]<.5*c.peak){t[i]=0;continue}t[i]=1+Math.min(x?t[i-1]:0,y?t[i-W]:0,x&&y?t[i-W-1]:0,y&&x<W-1?t[i-W+1]:0)}
+        for(y=H-1;y>=0;y--)for(x=W-1;x>=0;x--){i=y*W+x;if(!t[i])continue;t[i]=Math.min(t[i],1+Math.min(x<W-1?t[i+1]:0,y<H-1?t[i+W]:0,x<W-1&&y<H-1?t[i+W+1]:0,y<H-1&&x?t[i+W-1]:0));if(t[i]>deep)deep=t[i]}
+        c.thick=2*deep/Math.min(W,H);return c.thick>=.5});
+      // printing sits on blank paper, which is flat and white, or outside every panel
+      out=out.filter(function(c){var n=0,flat=0,ink=0,x,y,i,m=5;
+        for(y=Math.max(0,c.y0-m);y<=Math.min(h-1,c.y1+m);y++)for(x=Math.max(0,c.x0-m);x<=Math.min(w-1,c.x1+m);x++){if(y>c.y0-3&&y<c.y1+3&&x>c.x0-3&&x<c.x1+3)continue;i=y*w+x;n++;if(d[i]>250)flat++}
+        if(!n||flat/n>.6)return false;
+        return true});
+      // size marks line up in a column
+      out=out.filter(function(c){return c.x1-c.x0>0.07*w||out.filter(function(o){return Math.abs(o.x0-c.x0)<4&&Math.abs(o.x1-c.x1)<4&&Math.abs((o.y1-o.y0)-(c.y1-c.y0))<4}).length<4});
+      out.forEach(function(c){var sx=0,sy=0,m=0,xx=0,yy=0;c.px.forEach(function(i){var v=D[i];m+=v;sx+=v*(i%w);sy+=v*((i/w)|0)});c.cx=sx/m;c.cy=sy/m;c.px.forEach(function(i){var v=D[i];xx+=v*Math.pow(i%w-c.cx,2);yy+=v*Math.pow(((i/w)|0)-c.cy,2)});c.sx=Math.sqrt(xx/m);c.sy=Math.sqrt(yy/m);c.W=c.x1-c.x0+1;c.H=c.y1-c.y0+1;c.D=D;c.w=w;c.h=h;c.n=c.px.length;c.px=null});
+      return out}
+    // fit band b onto band a: affine by Gauss-Newton, with one gain and offset. o: 0 none, 1 left-right, 2 top-bottom, 3 both
+    function fit(a,b,o,free){
+      var px=Math.max(3,Math.round(0.35*a.H)),X0=Math.max(1,a.x0-px),X1=Math.min(a.w-2,a.x1+px),Y0=Math.max(1,a.y0-px),Y1=Math.min(a.h-2,a.y1+px),st=Math.max(1,Math.sqrt((X1-X0)*(Y1-Y0)/1100)),P=[],x,y;
+      for(y=Y0;y<=Y1;y+=st)for(x=X0;x<=X1;x+=st)P.push([x-a.cx,y-a.cy,smp(a.D,a.w,a.h,x,y)]);
+      var fx=o&1?-1:1,fy=o&2?-1:1,best=null;
+      function smp(D,w,h,x,y){if(x<0||y<0||x>w-1.001||y>h-1.001)return NaN;var i=x|0,j=y|0,p=x-i,q=y-j,k=j*w+i;return(1-q)*((1-p)*D[k]+p*D[k+1])+q*((1-p)*D[k+w]+p*D[k+w+1])}
+      var starts=[[1,1]];if(free&&(Math.abs(b.sx/a.sx-1)>.04||Math.abs(b.sy/a.sy-1)>.06))starts.push([b.sx/a.sx,b.sy/a.sy]);
+      starts.forEach(function(s0){
+        if(s0[0]<.55||s0[0]>1.8||s0[1]<.55||s0[1]>1.8)return;
+        var T=[fx*s0[0],0,b.cx,0,fy*s0[1],b.cy],r=-1,last=null;
+        for(var it=0;it<16;it++){
+          var n=0,sa=0,sb=0,saa=0,sbb=0,sab=0,V=[],k;
+          for(k=0;k<P.length;k++){var p=P[k],u=T[0]*p[0]+T[1]*p[1]+T[2],v=T[3]*p[0]+T[4]*p[1]+T[5],q=smp(b.D,b.w,b.h,u,v);V.push(q);if(q!==q)continue;n++;sa+=p[2];sb+=q;saa+=p[2]*p[2];sbb+=q*q;sab+=p[2]*q}
+          if(n<0.85*P.length)return;
+          var va=saa-sa*sa/n,vb=sbb-sb*sb/n,co=sab-sa*sb/n,rr=co/Math.sqrt(va*vb),g=co/vb,c=(sa-g*sb)/n;
+          if(rr>r+1e-5){r=rr;last={T:T.slice(),r:rr,g:g,n:n,va:va/n}}else if(it>9)break;
+          if((it===3&&r<.8)||(it===7&&r<.9))break;      // hopeless
+          if(it==15)break;
+          var J=new Float64Array(36),e=new Float64Array(6);
+          for(k=0;k<P.length;k++){if(V[k]!==V[k])continue;p=P[k];u=T[0]*p[0]+T[1]*p[1]+T[2];v=T[3]*p[0]+T[4]*p[1]+T[5];
+            var gx=g*(smp(b.D,b.w,b.h,u+.7,v)-smp(b.D,b.w,b.h,u-.7,v))/1.4,gy=g*(smp(b.D,b.w,b.h,u,v+.7)-smp(b.D,b.w,b.h,u,v-.7))/1.4;if(gx!==gx||gy!==gy)continue;
+            var d=p[2]-(g*V[k]+c),z=[gx*p[0],gx*p[1],gx,gy*p[0],gy*p[1],gy];for(var i=0;i<6;i++){e[i]+=z[i]*d;for(var j=0;j<6;j++)J[i*6+j]+=z[i]*z[j]}}
+          var use=it<4?[2,5]:it<7?[0,2,4,5]:[0,1,2,3,4,5],q2=solve(J,e,use);if(!q2)break;use.forEach(function(m,i){T[m]+=q2[i]})}
+        if(last&&(!best||last.r>best.r))best=last});
+      if(best){best.f=0;if(best.r>.93)robust(a,b,P,best,smp);var t=best.T;if(Math.abs(t[2]-b.cx)>.3*b.W+2||Math.abs(t[5]-b.cy)>.45*b.H+2)return null;best.sx=Math.hypot(t[0],t[3]);best.sy=(t[0]*t[4]-t[1]*t[3])/best.sx;best.ang=Math.atan2(t[3]*fx,t[0]*fx)*57.3;best.sh=(t[0]*t[1]+t[3]*t[4])/best.sx/best.sx;
+        if(best.sx<.5||best.sx>2||Math.abs(best.sy)<.5||Math.abs(best.sy)>2||Math.abs(best.ang)>12||Math.abs(best.sh)>.35)return null;best.e=Math.sqrt(Math.max(0,1-best.r*best.r))}
+      return best}
+    // reweighted fit: parts that disagree lose their say, so a copy with one edited corner still locks on
+    function robust(a,b,P,F,smp){
+      var T=F.T.slice(),A=a.peak,k,G=P.map(function(p){var x=p[0]+a.cx,y=p[1]+a.cy;return Math.hypot(smp(a.D,a.w,a.h,x+.7,y)-smp(a.D,a.w,a.h,x-.7,y),smp(a.D,a.w,a.h,x,y+.7)-smp(a.D,a.w,a.h,x,y-.7))/1.4||0}),W=P.map(function(){return 1}),g=F.g,c=0,out=null;
+      for(var it=0;it<14;it++){
+        var V=P.map(function(p){return smp(b.D,b.w,b.h,T[0]*p[0]+T[1]*p[1]+T[2],T[3]*p[0]+T[4]*p[1]+T[5])}),n=0,sa=0,sb=0,sbb=0,sab=0;
+        for(k=0;k<P.length;k++){if(V[k]!==V[k])continue;var w=W[k];n+=w;sa+=w*P[k][2];sb+=w*V[k];sbb+=w*V[k]*V[k];sab+=w*P[k][2]*V[k]}
+        g=(sab-sa*sb/n)/(sbb-sb*sb/n);c=(sa-g*sb)/n;if(!(g>.25&&g<4))break;
+        var good=0,fine=0,all=0,s=Math.max(.05,.3*Math.pow(.8,it))*A,J=new Float64Array(36),e=new Float64Array(6);
+        for(k=0;k<P.length;k++){if(V[k]!==V[k]){all+=G[k];continue}var d=P[k][2]-g*V[k]-c,z=d/(2.5*s);W[k]=Math.abs(z)<1?Math.pow(1-z*z,2):0;all+=G[k];if(Math.abs(d)<.1*A)good+=G[k];if(Math.abs(d)<.05*A)fine+=G[k];
+          var p=P[k],u=T[0]*p[0]+T[1]*p[1]+T[2],v=T[3]*p[0]+T[4]*p[1]+T[5],gx=g*(smp(b.D,b.w,b.h,u+.7,v)-smp(b.D,b.w,b.h,u-.7,v))/1.4,gy=g*(smp(b.D,b.w,b.h,u,v+.7)-smp(b.D,b.w,b.h,u,v-.7))/1.4;if(gx!==gx||gy!==gy)continue;
+          var q=[gx*p[0],gx*p[1],gx,gy*p[0],gy*p[1],gy];for(var i=0;i<6;i++){e[i]+=W[k]*q[i]*d;for(var j=0;j<6;j++)J[i*6+j]+=W[k]*q[i]*q[j]}}
+        if(!out||good/all>out.f)out={T:T.slice(),f:good/all,f5:fine/all,g:g};
+        var st=solve(J,e,[0,1,2,3,4,5]);if(!st)break;for(i=0;i<6;i++)T[i]+=st[i]}
+      if(out){F.f=out.f;F.f5=out.f5;F.Tr=out.T}}
+    function solve(J,e,u){var n=u.length,A=[],i,j,k;for(i=0;i<n;i++){A.push(u.map(function(c){return J[u[i]*6+c]}));A[i][i]*=1.0005;A[i].push(e[u[i]])}
+      for(i=0;i<n;i++){k=i;for(j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[k][i]))k=j;var t=A[i];A[i]=A[k];A[k]=t;if(Math.abs(A[i][i])<1e-9)return null;for(j=0;j<n;j++)if(j!==i){var f=A[j][i]/A[i][i];for(k=i;k<=n;k++)A[j][k]-=f*A[i][k]}}return A.map(function(r,i){return r[n]/r[i]})}
+    // how far a band is from its own mirror images: the yardstick for "distinctive"
+    function own(a){if(a.own===undefined){a.own=1;[1,2,3].forEach(function(o){var f=fit(a,a,o,true);if(f){a.own=Math.min(a.own,f.e);a.ownf=Math.max(a.ownf||0,f.f)}})}return a.own}
+    // small normalized picture of a band, for a quick first look
+    function thumb(c){if(c.th2)return c.th2;var N=24,M=10,t=new Float32Array(N*M),m=0,v=0,i,j;for(j=0;j<M;j++)for(i=0;i<N;i++){var x=c.cx+(i-(N-1)/2)*c.sx*5/N,y=c.cy+(j-(M-1)/2)*c.sy*5/M,X=Math.round(x),Y=Math.round(y);t[j*N+i]=X<0||Y<0||X>=c.w||Y>=c.h?0:c.D[Y*c.w+X]}
+      for(i=0;i<t.length;i++)m+=t[i];m/=t.length;for(i=0;i<t.length;i++){t[i]-=m;v+=t[i]*t[i]}v=Math.sqrt(v)||1;for(i=0;i<t.length;i++)t[i]/=v;return c.th2=t}
+    function look(a,b,o){var A=thumb(a),B=thumb(b),s=0,N=24,M=10;for(var j=0;j<M;j++)for(var i=0;i<N;i++)s+=A[j*N+i]*B[(o&2?M-1-j:j)*N+(o&1?N-1-i:i)];return s}
+    function pairs(L,floor,tell,only){var R=[];for(var i=0;i<L.length;i++){tell(i*(2*L.length-i)/L.length/L.length);for(var j=i+1;j<L.length;j++){var a=L[i],b=L[j];if(only&&!a.boxed&&!b.boxed)continue;if(own(a)<.045||own(b)<.045)continue;      // too plain to tell apart
+          var kx=b.sx/a.sx,ky=b.sy/a.sy;if(kx<.6||kx>1.67||ky<.6||ky>1.67||kx/ky>1.5||kx/ky<.67)continue;var best=null;for(var o=0;o<4;o++){if(look(a,b,o)<floor)continue;var m=fit(a,b,o,true);if(m){m.i=i;m.j=j;m.o=o;m.q=m.e/Math.min(own(a),own(b));m.fo=Math.max(a.ownf||0,b.ownf||0);R.push(m)}}}}return R}
+    return{pairs:pairs,look:look,find:find,fit:fit,own:own}
+  })();
+  function repeats(job, say) {
+    var N = job.pics.length, boxes = job.boxes || [], L = [];
+    job.pics.forEach(function (p, i) {
+      say("Finding bands" + (N > 1 ? " in picture " + (i + 1) + " of " + N : ""));
+      var g = toGray(p), m = panels(g), mine = boxes.filter(function (b) { return b.pic === i; });
+      Bands.find(g, m && m.boxes).sort(function (a, b) { return b.n * b.peak - a.n * a.peak; }).slice(0, 90).forEach(function (c) {
+        c.pic = i; c.X = c.x0 + (c.ox || 0); c.Y = c.y0 + (c.oy || 0); c.boxed = mine.some(function (b) { b = b.box; return c.X + c.W / 2 > b[0] && c.X + c.W / 2 < b[2] && c.Y + c.H / 2 > b[1] && c.Y + c.H / 2 < b[3]; }); L.push(c);
+      });
+    });
+    if (L.length > 300) L = L.sort(function (a, b) { return b.n * b.peak - a.n * a.peak; }).slice(0, 300);
+    var good = [], best = {}, tick = 0;
+    Bands.pairs(L, 0.88, function (k) { if (k - tick > 0.05) { tick = k; say("Comparing " + L.length + " bands, " + Math.round(100 * k) + "%"); } }, boxes.length > 0).forEach(function (m) {
+      var a = L[m.i], b = L[m.j], w = Math.min(a.W, b.W), h = Math.min(a.H, b.H), sy = Math.abs(m.sy); m.f5 = m.f5 || 0;
+      if (w < 22 || h < 7 || (w < 30 && Math.min(a.peak, b.peak) > 245)) return;
+      var exact = (m.e <= 0.12 && m.q <= 0.45 && m.f5 >= 0.7) || (m.e <= 0.09 && m.q <= 0.58 && m.f5 >= 0.9);
+      var part = m.r >= 0.95 && m.f >= 0.8 && m.f5 >= 0.68 && m.f - m.fo >= 0.3 && Math.abs(m.ang) <= 6 && m.sx > 0.75 && m.sx < 1.33 && sy > 0.75 && sy < 1.33 && w >= 26 && h >= 9;
+      if (!exact && !part) return;
+      m.part = !exact; var key = m.i + "_" + m.j; if (!best[key] || m.e < best[key].e) best[key] = m;
+    });
+    Object.keys(best).forEach(function (k) { good.push(best[k]); });
+    // five copies of one band make ten pairs; keep enough to link them
+    good.sort(function (p, q) { return p.e - q.e; });
+    var g = L.map(function (c, i) { return i; }), keep = [];
+    good.forEach(function (m) { var x = g[m.i], y = g[m.j]; if (x === y) return; for (var i = 0; i < g.length; i++) if (g[i] === y) g[i] = x; keep.push(m); });
+    return keep.map(function (m) {
+      var a = L[m.i], b = L[m.j], T0 = m.part && m.Tr ? m.Tr : m.T, ax = a.cx + (a.ox || 0) + 0.5, ay = a.cy + (a.oy || 0) + 0.5, T = T0.slice(), n = 0;
+      T[2] = T0[2] + (b.ox || 0) + 0.5 - T0[0] * ax - T0[1] * ay; T[5] = T0[5] + (b.oy || 0) + 0.5 - T0[3] * ax - T0[4] * ay;
+      for (var i = 0; i < g.length; i++) if (g[i] === g[m.i]) n++;
+      var on = new Uint8Array((a.W + 2) * (a.H + 2)), pics = {}; for (var y = 0; y < a.H; y++) for (var x = 0; x < a.W; x++) if (a.D[(y + a.y0) * a.w + x + a.x0] > 0.3 * a.peak) on[(y + 1) * (a.W + 2) + x + 1] = 1;
+      L.forEach(function (c, i) { if (g[i] === g[m.i]) pics[c.pic] = 1; });
+      return { kind: "band", a: a.pic, b: b.pic, T: T, box: [a.X - 1, a.Y - 1, a.X + a.W + 1, a.Y + a.H + 1], r: m.r, gain: m.g, bias: 0, how: describe(T), outline: m.f, own: m.fo, part: m.part, count: n, area: a.n,
+        shape: { on: on, w: a.W + 2, h: a.H + 2, sx: 1, sy: 1, x: a.X - 1, y: a.Y - 1 }, set: g[m.i] };
+    }).sort(function (p, q) { return q.count - p.count || p.set - q.set || q.r - p.r; }).slice(0, 24);
+  }
+
+  // The true outline of a copy: small cells where the two pieces agree, joined to where the match was found.
+  function outline(a, b, m) {
+    var st = Math.max(2, Math.round(Math.sqrt((m.box[2] - m.box[0]) * (m.box[3] - m.box[1])) / 70)), pad = 0.15 * Math.max(m.box[2] - m.box[0], m.box[3] - m.box[1]);
+    var x0 = Math.max(0, Math.floor(m.box[0] - pad)), y0 = Math.max(0, Math.floor(m.box[1] - pad)), x1 = Math.min(a.w - 1, Math.ceil(m.box[2] + pad)), y1 = Math.min(a.h - 1, Math.ceil(m.box[3] + pad)), w = Math.floor((x1 - x0) / st), h = Math.floor((y1 - y0) / st);
+    if (w < 6 || h < 6) return null;
+    var n = w * h, S = [0, 1, 2, 3, 4, 5].map(function () { return new Float32Array(n); }), T = m.T, x, y, i, k;
+    for (y = 0; y < h * st; y++) for (x = 0; x < w * st; x++) {
+      var u = x + x0, v = y + y0, X = T[0] * u + T[1] * v + T[2], Y = T[3] * u + T[4] * v + T[5]; if (X < 0 || Y < 0 || X > b.w - 1.01 || Y > b.h - 1.01) continue;
+      var p = a.d[v * a.w + u], q = sample(b, X, Y); i = ((y / st) | 0) * w + ((x / st) | 0);
+      S[0][i]++; S[1][i] += p; S[2][i] += q; S[3][i] += p * p; S[4][i] += q * q; S[5][i] += p * q;
+    }
+    // windows of about 5 cells
+    S = S.map(function (s) { var t = new Float32Array(n), r = new Float32Array(n), d, e; for (y = 0; y < h; y++) for (x = 0; x < w; x++) { e = 0; for (d = -2; d <= 2; d++) if (x + d >= 0 && x + d < w) e += s[y * w + x + d]; t[y * w + x] = e; } for (y = 0; y < h; y++) for (x = 0; x < w; x++) { e = 0; for (d = -2; d <= 2; d++) if (y + d >= 0 && y + d < h) e += t[(y + d) * w + x]; r[y * w + x] = e; } return r; });
+    var on = new Int8Array(n), cx = 0; // 1 agree, -1 disagree, 0 too smooth to tell
+    for (i = 0; i < n; i++) {
+      var c = S[0][i]; if (c < 4 * st * st) { on[i] = -1; continue; }
+      var va = S[3][i] / c - S[1][i] * S[1][i] / c / c, vb = S[4][i] / c - S[2][i] * S[2][i] / c / c, co = S[5][i] / c - S[1][i] * S[2][i] / c / c, off = Math.abs(S[1][i] / c - (m.gain * S[2][i] / c + m.bias));
+      if (va > 2.5 && co > 0.8 * Math.sqrt(va * Math.max(1, vb)) && off < 8) on[i] = 1; else if (va < 14 && vb * m.gain * m.gain < 14) on[i] = off > 14 ? -1 : 0; else on[i] = co > 0.72 * Math.sqrt(Math.max(4, va) * Math.max(4, vb)) || (off < 6 && va + m.gain * m.gain * vb - 2 * m.gain * co < Math.min(16, 0.5 * va)) ? 1 : -1;
+    }
+    // smooth cells follow their neighbors, a few cells deep
+    for (k = 0; k < 4; k++) { var o = on.slice(); for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) { i = y * w + x; if (on[i]) continue; var s4 = 0; [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1].forEach(function (d) { s4 += on[i + d]; }); if (s4 > 1) o[i] = 1; else if (s4 < -1) o[i] = -1; } on = o; }
+    var f = new Uint8Array(n); for (i = 0; i < n; i++) f[i] = on[i] > 0 ? 1 : 0;
+    for (k = 0; k < 2; k++) { var g2 = f.slice(); for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var t9 = 0; for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) t9 += f[(y + dy) * w + x + dx]; g2[y * w + x] = t9 > 4 ? 1 : 0; } f = g2; }
+    // largest connected piece, then fill its holes
+    var lab = new Int32Array(n), best = null, id = 0;
+    for (i = 0; i < n; i++) { if (!f[i] || lab[i]) continue; var q2 = [i], L = [], z; lab[i] = ++id; while (q2.length) { z = q2.pop(); L.push(z); x = z % w; if (x && f[z - 1] && !lab[z - 1]) { lab[z - 1] = id; q2.push(z - 1); } if (x < w - 1 && f[z + 1] && !lab[z + 1]) { lab[z + 1] = id; q2.push(z + 1); } if (z >= w && f[z - w] && !lab[z - w]) { lab[z - w] = id; q2.push(z - w); } if (z < n - w && f[z + w] && !lab[z + w]) { lab[z + w] = id; q2.push(z + w); } } if (!best || L.length > best.length) best = L; }
+    if (!best || best.length < 30 || best.length * st * st < 0.3 * (m.box[2] - m.box[0]) * (m.box[3] - m.box[1])) return null;
+    var out = new Uint8Array(n), hole = new Uint8Array(n), Q = []; best.forEach(function (z) { out[z] = 1; });
+    for (i = 0; i < n; i++) { x = i % w; if ((x === 0 || x === w - 1 || i < w || i >= n - w) && !out[i]) { hole[i] = 1; Q.push(i); } }
+    while (Q.length) { z = Q.pop(); x = z % w; [x ? z - 1 : -1, x < w - 1 ? z + 1 : -1, z - w, z + w].forEach(function (d) { if (d >= 0 && d < n && !out[d] && !hole[d]) { hole[d] = 1; Q.push(d); } }); }
+    // small specks inside are noise; larger ones really differ and stay open
+    var seen = new Uint8Array(n); for (i = 0; i < n; i++) { if (hole[i] || out[i] || seen[i]) continue; q2 = [i]; L = []; seen[i] = 1; while (q2.length) { z = q2.pop(); L.push(z); x = z % w; [x ? z - 1 : -1, x < w - 1 ? z + 1 : -1, z - w, z + w].forEach(function (d) { if (d >= 0 && d < n && !out[d] && !hole[d] && !seen[d]) { seen[d] = 1; q2.push(d); } }); } if (L.length < Math.max(24, 0.03 * best.length)) L.forEach(function (d) { out[d] = 1; }); }
+    var bx = [w, h, 0, 0], area = 0; for (i = 0; i < n; i++) { if (hole[i]) continue; if (on[i] >= 0) { out[i] = 1; } if (!out[i]) continue; area++; x = i % w; y = (i / w) | 0; bx = [Math.min(bx[0], x), Math.min(bx[1], y), Math.max(bx[2], x + 1), Math.max(bx[3], y + 1)]; }
+    return { on: out, w: w, h: h, st: st, x: x0, y: y0, area: area * st * st, box: [x0 + bx[0] * st, y0 + bx[1] * st, x0 + bx[2] * st, y0 + bx[3] * st] };
+  }
+
   /* ---------- the whole job ----------
      job = { pics: [ImageData], boxes: [{ pic, box }], panels: bool, mode: "copies" | "blots" | "backgrounds" | "splices" }
      Coordinates go in and come out in canvas pixels of the pictures as given. */
@@ -1175,7 +1350,7 @@ function OverlapEngine() {
     var N = job.pics.length, boxes = job.boxes || [], out = [], pre = [];
     if (job.mode === "blots") {          // everything that applies to a blot, one after the other
       var got = [], sub = function (mode) { return run({ pics: job.pics, boxes: boxes, mode: mode }, function (t, m) { if (m) say(null, got.concat(m)); else say(t); }); };
-      var bg = backgrounds(job, function (t, m) { say(t, m); }); got = bg.matches.slice();
+      var bg = backgrounds(job, function (t, m) { say(t, m); }); got = bg.matches.slice(); got = got.concat(repeats(job, say)); say(null, got);
       job.pics.forEach(function (p, i) {
         var mine = boxes.filter(function (b) { return b.pic === i; }); if (boxes.length && !mine.length) return;
         say("Looking for painted areas" + (N > 1 ? " in picture " + (i + 1) + " of " + N : ""));
@@ -1260,6 +1435,7 @@ function OverlapEngine() {
       var a = prep(i), b = prep(j);
       list.forEach(function (m) {
         m.kind = m.boxed ? "copy" : sort(m, a.g, b.g, i === j);
+        var s = outline(a.g, b.g, m); if (s) { m.box = s.box; m.area = s.area; m.shape = { on: s.on, w: s.w, h: s.h, sx: s.st / a.kx, sy: s.st / a.ky, x: s.x / a.kx, y: s.y / a.ky }; }
         var T = m.T, c = T[2] + 0.5 - 0.5 * (T[0] + T[1]), f = T[5] + 0.5 - 0.5 * (T[3] + T[4]);
         m.T = [T[0] * a.kx / b.kx, T[1] * a.ky / b.kx, c / b.kx, T[3] * a.kx / b.ky, T[4] * a.ky / b.ky, f / b.ky];
         m.box = [m.box[0] / a.kx, m.box[1] / a.ky, m.box[2] / a.kx, m.box[3] / a.ky];
