@@ -80,15 +80,16 @@ function OverlapEngine() {
       }
       var bw = x1 - x0 + 1, bh = y1 - y0 + 1;
       if (Math.min(bw, bh) < least || Math.max(bw, bh) < 3 * least || b < 0.55 * bw * bh) continue;
-      // solid bars (one flat shade) and small legends (mostly white) are not pictures
+      // solid bars (one flat shade) and small legends (printed on even white) are not pictures
       var hist = new Float64Array(34), top = 0, white = 0, core = 0, e = 4, eh = 4 * w;
       for (i = 0; i < b; i++) {
-        var c = q[i], v = g.d[c]; if (v > 251) white++;
+        var c = q[i], v = g.d[c]; 
         if (c % w < e || c % w >= w - e || c < eh || c >= n - eh || bg[c - e] || bg[c + e] || bg[c - eh] || bg[c + eh]) continue;   // blurred rim
         core++; hist[1 + Math.min(31, v >> 3)]++;
+        if (v > 252 && Math.abs(v - g.d[c + 1]) + Math.abs(v - g.d[c + w]) + Math.abs(v - g.d[c + 2]) + Math.abs(v - g.d[c + 2 * w]) < 1.5) white++;    // even paper; a blot has grain
       }
       for (i = 1; i < 33; i++) top = Math.max(top, hist[i - 1] + hist[i] + hist[i + 1]);
-      if (top > 0.975 * core || (white > 0.45 * b && Math.min(bw, bh) < 0.09 * Math.min(w, h))) continue;
+      if (top > 0.975 * core || (white > 0.08 * core && Math.min(bw, bh) < 0.09 * Math.min(w, h))) continue;
       for (i = 0; i < b; i++) mask[q[i]] = 1;
       kept += b; boxes.push([x0, y0, x1 + 1, y1 + 1]);
     }
