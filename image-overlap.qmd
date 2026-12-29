@@ -96,7 +96,7 @@ Scientific images sometimes contain the same piece twice, a blot background that
         </div>
         <div class="io-opt io-dup"><span id="io-l0">Skip text and plots</span><label class="as-switch"><input type="checkbox" data-opt="panels" aria-labelledby="io-l0" checked><span>On</span></label></div>
         <div class="io-opt"><span id="io-l1">Zoom in</span><label class="as-switch"><input type="checkbox" data-opt="zoom" aria-labelledby="io-l1" checked><span>On</span></label></div>
-        <div class="io-opt io-dup"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked><span>On</span></label></div>
+        <div class="io-opt io-pair"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked><span>On</span></label></div>
         <div class="io-opt io-bg"><span id="io-l4">Tighten black and white points</span><label class="as-switch"><input type="checkbox" data-opt="tight" aria-labelledby="io-l4" checked><span>On</span></label></div>
         <div class="io-opt io-seamy"><span id="io-l3">Boost contrast at seams</span><label class="as-switch"><input type="checkbox" data-opt="boost" aria-labelledby="io-l3" checked><span>On</span></label></div>
       </div>
@@ -156,7 +156,7 @@ Scientific images sometimes contain the same piece twice, a blot background that
 - *Correlation* is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.
 - *Skip text and plots* limits the search to photos, blots, and other solid panels when the image is a figure on a white page. Without it, repeated labels and axes show up as matches.
 - *Likely harmless matches* are kept out of the results unless you ask to see them. These are repeated text, frames, and plots, the color channels of one microscope field (such as DAPI and the merged image), and magnified insets. The sorting can be wrong, so look through them if you suspect a figure.
-- *Match brightness and contrast* adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values.
+- *Match brightness and contrast* adjusts the moving piece so that its grays look like those of the still one, since copies are often lightened or darkened. It uses one tone curve for the whole piece, so it can change how dark something looks but not its shape. Turn it off to see the original values.
 
 ## Western blots
 
@@ -167,7 +167,7 @@ This tab runs three checks on every image: shared backgrounds, painted areas, an
 Two blots can have different bands and still share the same background. This is hard to see, because the background of a blot is usually a nearly even gray. It becomes visible when the black point is raised and the white point is lowered, which spreads those few grays over the full range from black to white.
 
 - *The outlines* mark the part of the background that is the same in both images. The two can share only part of a background, so the areas outside the outlines matter too.
-- *Tighten black and white points* makes that adjustment in the animation, separately for each image. Only the display changes. Turn it off to see the original grays.
+- *Tighten black and white points* makes that adjustment in the animation, separately for each image. Only the display changes. With it off, *Match brightness and contrast* still brings the two images to about the same darkness for the overlay. Turn both off to compare the original grays.
 - *Subtract*, *Overlay*, and *Color* work as they do for duplicates. Where the background is shared, the grain cancels to flat gray or stays still. Everywhere else it stays grainy or flickers.
 - *Background shared* is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out.
 - *Above chance* compares the best alignment with all the other ways to place one image over the other. The app needs at least 7.5 standard deviations to report a match, and more for flipped or resized images.

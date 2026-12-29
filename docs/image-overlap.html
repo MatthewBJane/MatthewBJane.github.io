@@ -381,7 +381,7 @@ window.MathJax = {
 
 <p>Scientific images sometimes contain the same piece twice, a blot background that was used before or painted over, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, and pick a tab for what you want to check. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="image-overlap/overlap.css?v=230d3364">
+<link rel="stylesheet" href="image-overlap/overlap.css?v=71e6fc2a">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
   <div class="as-tabs" role="tablist" aria-label="What to look for">
     <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
@@ -462,7 +462,7 @@ window.MathJax = {
         </div>
         <div class="io-opt io-dup"><span id="io-l0">Skip text and plots</span><label class="as-switch"><input type="checkbox" data-opt="panels" aria-labelledby="io-l0" checked=""><span>On</span></label></div>
         <div class="io-opt"><span id="io-l1">Zoom in</span><label class="as-switch"><input type="checkbox" data-opt="zoom" aria-labelledby="io-l1" checked=""><span>On</span></label></div>
-        <div class="io-opt io-dup"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked=""><span>On</span></label></div>
+        <div class="io-opt io-pair"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked=""><span>On</span></label></div>
         <div class="io-opt io-bg"><span id="io-l4">Tighten black and white points</span><label class="as-switch"><input type="checkbox" data-opt="tight" aria-labelledby="io-l4" checked=""><span>On</span></label></div>
         <div class="io-opt io-seamy"><span id="io-l3">Boost contrast at seams</span><label class="as-switch"><input type="checkbox" data-opt="boost" aria-labelledby="io-l3" checked=""><span>On</span></label></div>
       </div>
@@ -504,9 +504,9 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=a0e9fe47"></script>
+<script src="image-overlap/engine.js?v=431ff78d"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/overlap.js?v=fcb0c4ab"></script>
+<script src="image-overlap/overlap.js?v=81c4f6a7"></script>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
@@ -523,7 +523,7 @@ window.MathJax = {
 <li><em>Correlation</em> is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.</li>
 <li><em>Skip text and plots</em> limits the search to photos, blots, and other solid panels when the image is a figure on a white page. Without it, repeated labels and axes show up as matches.</li>
 <li><em>Likely harmless matches</em> are kept out of the results unless you ask to see them. These are repeated text, frames, and plots, the color channels of one microscope field (such as DAPI and the merged image), and magnified insets. The sorting can be wrong, so look through them if you suspect a figure.</li>
-<li><em>Match brightness and contrast</em> adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values.</li>
+<li><em>Match brightness and contrast</em> adjusts the moving piece so that its grays look like those of the still one, since copies are often lightened or darkened. It uses one tone curve for the whole piece, so it can change how dark something looks but not its shape. Turn it off to see the original values.</li>
 </ul>
 </section>
 <section id="western-blots" class="level2">
@@ -534,7 +534,7 @@ window.MathJax = {
 <p>Two blots can have different bands and still share the same background. This is hard to see, because the background of a blot is usually a nearly even gray. It becomes visible when the black point is raised and the white point is lowered, which spreads those few grays over the full range from black to white.</p>
 <ul>
 <li><em>The outlines</em> mark the part of the background that is the same in both images. The two can share only part of a background, so the areas outside the outlines matter too.</li>
-<li><em>Tighten black and white points</em> makes that adjustment in the animation, separately for each image. Only the display changes. Turn it off to see the original grays.</li>
+<li><em>Tighten black and white points</em> makes that adjustment in the animation, separately for each image. Only the display changes. With it off, <em>Match brightness and contrast</em> still brings the two images to about the same darkness for the overlay. Turn both off to compare the original grays.</li>
 <li><em>Subtract</em>, <em>Overlay</em>, and <em>Color</em> work as they do for duplicates. Where the background is shared, the grain cancels to flat gray or stays still. Everywhere else it stays grainy or flickers.</li>
 <li><em>Background shared</em> is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out.</li>
 <li><em>Above chance</em> compares the best alignment with all the other ways to place one image over the other. The app needs at least 7.5 standard deviations to report a match, and more for flipped or resized images.</li>

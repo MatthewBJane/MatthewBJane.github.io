@@ -1100,8 +1100,8 @@ function OverlapEngine() {
     // grain well away from strong edges, where compression ripples can pass for grain
     var edge = new Uint8Array(n); for (i = 0; i < n; i++) edge[i] = rng[i] > 26 ? 1 : 0; edge = widen(edge, w, h, 11);
     var grain = new Uint8Array(n); for (i = 0; i < n; i++) grain[i] = !edge[i] && rng[i] >= 2 ? 1 : 0;
-    grain = opened(grain, w, h, 4);           // a clean step leaves only a thin line of changing pixels
-    var film = 0; for (i = 0; i < n; i++) if (grain[i] && g[i] > 25 && g[i] < 246) film++;
+    var loose = opened(grain, w, h, 4), firm = Math.min(w, h) < 450 ? loose : opened(grain, w, h, 6);           // a clean step leaves only a thin line of changing pixels
+    var film = 0; for (i = 0; i < n; i++) if (loose[i] && g[i] > 25 && g[i] < 246) film++;
     // connected flat areas; each holds one value
     var seen = new Uint8Array(n), stack = new Int32Array(n), parts = [];
     for (i = 0; i < n; i++) {
@@ -1121,7 +1121,7 @@ function OverlapEngine() {
       // neighborhood of the flat areas: how much of it is grainy background of about this tone?
       var m = new Uint8Array(n), near, same = 0, sq = 0, s = 0, all = 0, blocks = 0, kinds = {}; L.forEach(function (q) { if (q.list.length >= 150) q.list.forEach(function (u) { m[u] = 1; }); });
       var core = opened(m, w, h, 6), solid = 0; for (i = 0; i < n; i++) solid += core[i]; near = widen(m, w, h, 6); var rim = 0, m1 = widen(m, w, h, 3); for (i = 0; i < n; i++) if (m1[i] && !m[i]) rim++; rim /= 3;
-      for (i = 0; i < n; i++) { if (!grain[i] || Math.abs(g[i] - t) > 8 || g[i] > 246) continue; all++; if (near[i]) { same++; s += g[i]; sq += g[i] * g[i]; } }
+      for (i = 0; i < n; i++) { if (!loose[i] || Math.abs(g[i] - t) > 8 || g[i] > 246) continue; all++; if (near[i] && firm[i]) { same++; s += g[i]; sq += g[i] * g[i]; } }
       // other exact values of the same tone: many of them means compression, not paint
       parts.forEach(function (q) { if (q.key !== +key && Math.abs(q.tone - t) <= 8) { blocks += q.list.length; kinds[q.key] = (kinds[q.key] || 0) + q.list.length; } });
       var sd = same > 50 ? Math.sqrt(Math.max(0, sq / same - Math.pow(s / same, 2))) : 0;
@@ -1140,7 +1140,7 @@ function OverlapEngine() {
   }
   // soft-edged dark bands that sit inside the flat area; print has hard edges
   function softBands(g, m, w, h, t) {
-    var n = w * h, dark = new Uint8Array(n), i, x, y, seen = new Uint8Array(n), total = 0; for (i = 0; i < n; i++) dark[i] = g[i] < t - 45 ? 1 : 0; dark = opened(dark, w, h, 1);
+    var n = w * h, dark = new Uint8Array(n), i, x, y, seen = new Uint8Array(n), hits = []; for (i = 0; i < n; i++) dark[i] = g[i] < t - 45 ? 1 : 0; dark = opened(dark, w, h, 1);
     for (i = 0; i < n; i++) {
       if (!dark[i] || seen[i]) continue;
       var st = [i], c = [w, h, 0, 0], low = 255, k = 0; seen[i] = 1;
@@ -1153,9 +1153,10 @@ function OverlapEngine() {
         var e = 0, yy = s < 0 ? c[1] + (bh >> 1) : c[3] - (bh >> 1), stop = 0; tries++;
         for (; yy >= 0 && yy < h && stop < 70 + bh; yy += s, stop++) { var v = (t - g[yy * w + x]) / full; if (v > 0.12 && v < 0.8) e++; if (v < -0.12) break; if (m[yy * w + x]) { ends++; wide += e; break; } }
       });
-      if (ends >= 0.4 * tries && wide / ends >= 2) total++;
+      if (ends >= 0.4 * tries && wide / ends >= 2) hits.push([c[0], c[2]]);
     }
-    return total;
+    // size marks (kDa ticks) are small, and at least four of them line up in a column
+    return hits.filter(function (q) { return q[1] - q[0] > 0.06 * w || hits.filter(function (o) { return Math.abs(o[0] - q[0]) < 4 && Math.abs(o[1] - q[1]) < 4; }).length < 4; }).length;
   }
   function opened(a, w, h, r) { var b = new Uint8Array(w * h), i; for (i = 0; i < b.length; i++) b[i] = 1 - a[i]; b = widen(b, w, h, r); for (i = 0; i < b.length; i++) b[i] = 1 - b[i]; return widen(b, w, h, r); }
   function widen(a, w, h, r) {
@@ -1233,6 +1234,7 @@ function OverlapEngine() {
       m.agree2 = yes / Math.max(1, yes + no); m.left = n / Math.max(1, all); m.cells = yes; m.even = even / Math.max(1, n);
       if (yes < 3 || yes < 0.45 * (yes + no)) return "print";
       if (n < 0.2 * all && ((yes < 6 && m.points < 20) || yes < 0.9 * (yes + no))) return "print";      // crisp, high-contrast photos keep only a little
+      if (self && m.even > 0.3 && describe(T).flip) return "print";                  // labels on flat gray that look alike in a mirror
       if (m.even > 0.6) return "print";                                              // computer-drawn fills
       // a true copy agrees in every color; a merged image and one of its channels do not
       // (compared on small tiles, so that a slight misfit does not matter)

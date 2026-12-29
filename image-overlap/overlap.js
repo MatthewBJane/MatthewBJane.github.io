@@ -321,21 +321,22 @@
     S.near = opt.zoom ? near : S.all;
     if (tab === "blots") S.edge = edges(m.cells);
     // the moving copy, with its brightness fitted to the other piece, and its negative
-    var img = B.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, B.w, B.h), d = img.data, bg = tab === "blots", g = opt.level && !bg ? m.gain : 1, o = opt.level && !bg ? m.bias : 0, neg = new ImageData(B.w, B.h), n = neg.data;
+    var img = B.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, B.w, B.h), d = img.data, bg = tab === "blots", tone = opt.level && !(bg && opt.tight) ? curve(m, A, B, bg) : null, neg = new ImageData(B.w, B.h), n = neg.data;
     for (var i = 0; i < d.length; i++) {
       if ((i & 3) === 3) { n[i] = 255; continue; }
-      d[i] = d[i] * g + o; n[i] = 255 - d[i];
-    }
-    if (bg) {        // black point up and white point down, in gray, for both pieces
-      S.tightA = leveled(A, opt.tight ? m.la : [0, 255], false); S.tightB = leveled(B, opt.tight ? m.lb : [0, 255], false);
-      n.set(leveled(B, opt.tight ? m.lb : [0, 255], true).getContext("2d").getImageData(0, 0, B.w, B.h).data);
+      if (tone) d[i] = tone[d[i]]; n[i] = 255 - d[i];
     }
     S.pos = newCanvas(B.w, B.h); S.pos.getContext("2d").putImageData(img, 0, 0);
+    if (bg) {        // black point up and white point down, in gray, for both pieces
+      S.tightA = leveled(A, opt.tight ? m.la : [0, 255], false); S.tightB = opt.tight ? leveled(B, m.lb, false) : leveled({ c: S.pos, w: B.w, h: B.h }, [0, 255], false);
+      n.set((opt.tight ? leveled(B, m.lb, true) : leveled({ c: S.pos, w: B.w, h: B.h }, [0, 255], true)).getContext("2d").getImageData(0, 0, B.w, B.h).data);
+    }
+    if (bg) S.pos = B.c;           // the opening shows the originals
     S.neg = newCanvas(B.w, B.h); S.neg.getContext("2d").putImageData(neg, 0, 0);
     if (opt.mode === "color") {
       // red channel: negative of the still piece. Green and blue: the moving piece. Both on one contrast range.
-      var ra = bg ? (opt.tight ? m.la : [0, 255]) : opt.level ? spread(A, m.box) : [0, 255], rb = bg ? (opt.tight ? m.lb : [0, 255]) : ra;
-      S.red = coded(A.c, ra, true); S.cyan = coded(bg ? B.c : S.pos, rb, false);
+      var ra = bg ? (opt.tight ? m.la : [0, 255]) : opt.level ? spread(A, m.box) : [0, 255], rb = bg && opt.tight ? m.lb : ra;
+      S.red = coded(A.c, ra, true); S.cyan = coded(bg ? (opt.tight ? B.c : S.tightB) : S.pos, rb, false);
     }
     S.s0 = split(S.M0); S.s1 = split(S.M1);
     var turn = S.s1.th - S.s0.th; S.turn = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -355,6 +356,42 @@
       S.steps.splice(0, 1, [1100, cold, cold], [1100, cold, warm], [1500, warm, warm]); S.steps.push([800, warm, cold]); S.rest += 2600;
     }
     start(S);
+  }
+  // Tone curve that makes the moving piece (B) look like the still one (A). It only ever maps darker to darker
+  // and lighter to lighter, like Curves in a photo editor, so it can't create or hide a shape.
+  function curve(m, A, B, bg) {
+    var T = m.T, out = new Uint8ClampedArray(256), ga = gray(A), gb = gray(B), x0 = 0, y0 = 0, x1 = A.w, y1 = A.h, i, k, pairs = [];
+    if (!bg) { if (m.gain <= 0) { for (i = 0; i < 256; i++) out[i] = i * m.gain + m.bias; return out; } x0 = m.box[0]; y0 = m.box[1]; x1 = m.box[2]; y1 = m.box[3]; }
+    var st = Math.max(1, Math.sqrt((x1 - x0) * (y1 - y0) / 90000));
+    for (var y = y0; y < y1; y += st) for (var x = x0; x < x1; x += st) {
+      var q = pt(T, [x, y]), X = Math.round(q[0]), Y = Math.round(q[1]), xa = Math.floor(x), ya = Math.floor(y);
+      if (X < 0 || Y < 0 || X >= B.w || Y >= B.h || xa >= A.w || ya >= A.h) continue; pairs.push([ga[ya * A.w + xa], gb[Y * B.w + X]]);
+    }
+    var n = pairs.length, knots = [];
+    if (n < 200) { for (i = 0; i < 256; i++) out[i] = i; return out; }
+    if (bg) {
+      // the film range of one onto that of the other, then any large plain area beside it, such as a margin
+      var a0 = m.la[0], a1 = m.la[1], b0 = m.lb[0], b1 = m.lb[1]; knots = [[0, 0], [b0, a0], [b1, a1]];
+      var hist = new Float64Array(256), bins = []; pairs.forEach(function (p) { hist[Math.round(p[1])]++; });
+      for (i = 0; i < 256; i++) if (hist[i] > 0.04 * n && (i > b1 + 3 || i < b0 - 3)) bins.push(i);
+      bins.forEach(function (v) { var a = pairs.filter(function (p) { return Math.round(p[1]) === v; }).map(function (p) { return p[0]; }).sort(function (s, t) { return s - t; }); knots.push([v, a[a.length >> 1]]); });
+      knots.push([255, 255]);
+    } else {
+      // equal ranks get equal grays
+      var sa = pairs.map(function (p) { return p[0]; }).sort(function (s, t) { return s - t; }), sb = pairs.map(function (p) { return p[1]; }).sort(function (s, t) { return s - t; });
+      for (i = 0; i < n;) { var v = Math.round(sb[i]), e = i, sum = 0; while (e < n && Math.round(sb[e]) === v) sum += sa[e++]; if (e - i >= Math.max(3, n * 0.0004)) knots.push([v, sum / (e - i)]); i = e; }
+      if (!knots.length) knots.push([128, 128 * m.gain + m.bias]);
+      if (knots[0][0] > 0) knots.unshift([0, Math.max(0, Math.min(knots[0][1], knots[0][1] - knots[0][0]))]);
+      k = knots[knots.length - 1]; if (k[0] < 255) knots.push([255, Math.min(255, Math.max(k[1], k[1] + 255 - k[0]))]);
+    }
+    knots.sort(function (p, q) { return p[0] - q[0]; });
+    for (i = 1; i < knots.length; i++) knots[i][1] = Math.max(knots[i][1], knots[i - 1][1]);
+    for (i = 0, k = 0; i < 256; i++) { while (k < knots.length - 2 && knots[k + 1][0] <= i) k++; var p = knots[k], r = knots[k + 1] || p, w = r[0] > p[0] ? Math.max(0, Math.min(1, (i - p[0]) / (r[0] - p[0]))) : 0; out[i] = p[1] + (r[1] - p[1]) * w; }
+    return out;
+  }
+  function gray(P) {
+    if (P.gray) return P.gray; var d = pixels(P).data, g = P.gray = new Float32Array(P.w * P.h);
+    for (var i = 0; i < g.length; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; return g;
   }
   // the middle 96% of the grays in a box
   function spread(P, b) {
