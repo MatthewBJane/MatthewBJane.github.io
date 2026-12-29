@@ -1281,7 +1281,15 @@ main .mbj-links a:not(.btn) {
 }
 main .mbj-links a:not(.btn):hover { color: var(--mbj-text); text-decoration: underline; text-decoration-thickness: 1px; }
 .mbj-links .bi { font-size: 0.95rem; }
-.mbj-cv-links { margin: 0; }
+/* "Read the CV", then one button split in two: Online | PDF */
+.mbj-cv-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin: 0; }
+.mbj-cv-label { font-size: 1.16rem; font-weight: 600; }
+.mbj-dual { display: inline-flex; }
+main .mbj-dual .btn { gap: 0.5rem; margin: 0; padding: 0.55rem 1.1rem !important; font-size: 0.88rem !important; }
+main .mbj-dual .btn:first-child { border-radius: 3px 0 0 3px !important; }
+main .mbj-dual .btn + .btn { margin-left: -1px; border-radius: 0 3px 3px 0 !important; }
+main .mbj-dual .btn:hover,
+main .mbj-dual .btn:focus-visible { position: relative; z-index: 1; }
 
 /* Bluesky: this Quarto's icon set has no butterfly, so draw Bootstrap
    Icons' glyph (MIT) as a mask in currentColor */
@@ -1640,8 +1648,8 @@ mjx-container[display="true"] { max-width: 100%; overflow-x: auto; overflow-y: h
   /* homepage */
   .mbj-logo { margin-top: 4rem; }
   .mbj-hero { margin-top: 0.4rem; margin-bottom: 1.4rem; }
-  .mbj-cv-links { display: flex; gap: 0.6rem; }
-  .mbj-cv-links .btn { flex: 1 1 0; justify-content: center; margin: 0; }
+  .mbj-dual { flex: 1 1 100%; }
+  main .mbj-dual .btn { flex: 1 1 0; justify-content: center; min-height: 44px; }
   .mbj-panel-grid { gap: 0.8rem; }
   .mbj-panel-kind, .mbj-card-kind { font-size: 0.76rem; }
   /* the packages and database: logo beside the text, so the figure isn't six
