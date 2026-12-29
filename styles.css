@@ -231,7 +231,8 @@ body.quarto-dark .navbar {
 }
 /* ACE: the logo on its own slanted bar, always up, with a cyan left edge and a
    magenta right edge (the word stays for screen readers). ::before is the
-   logo, ::after the bar. Hover tints the bar and glitches the logo. */
+   logo, ::after the bar. The inside stays the navbar color; hover
+   only glitches the logo. */
 .navbar a.nav-link[href*="auditclinicalevidence.org"] {
   display: inline-flex !important;
   align-items: center;
@@ -263,7 +264,7 @@ body.quarto-dark .navbar {
   border: solid transparent;
   border-width: 1px 1px 0;
   background:
-    linear-gradient(#141618, #141618) padding-box,
+    linear-gradient(var(--mbj-navbar), var(--mbj-navbar)) padding-box,
     linear-gradient(90deg, #03e5ff, #e262e2) border-box;
   transform: translateX(var(--mbj-nav-shift, -7px)) skewX(-12deg);
   transform-origin: bottom;
@@ -274,13 +275,6 @@ body.quarto-dark .navbar {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-.navbar .navbar-nav a.nav-link[href*="auditclinicalevidence.org"]:hover::after,
-.navbar .navbar-nav a.nav-link[href*="auditclinicalevidence.org"]:focus-visible::after {
-  background:
-    linear-gradient(90deg, rgba(3, 229, 255, 0.28), rgba(226, 98, 226, 0.28)) padding-box,
-    linear-gradient(#141618, #141618) padding-box,
-    linear-gradient(90deg, #03e5ff, #e262e2) border-box;
 }
 /* hover: the glitch from auditclinicalevidence.org (its ace-glitch
    keyframes, scaled down for a 19px logo): stepped jumps of the
