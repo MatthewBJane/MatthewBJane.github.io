@@ -33,6 +33,7 @@ Scientific images sometimes contain the same piece twice, or share a piece with 
         <button type="button" class="btn btn-secondary io-ex2">Two images</button>
       </div>
       <div class="as-group">
+        <div class="io-opt"><span id="io-l0">Skip text and plots</span><label class="as-switch"><input type="checkbox" data-opt="panels" aria-labelledby="io-l0" checked><span>On</span></label></div>
         <div class="as-field io-whole" hidden>
           <span class="as-field-label">What moves</span>
           <div class="as-seg" role="radiogroup" aria-label="What moves">
@@ -76,13 +77,16 @@ Scientific images sometimes contain the same piece twice, or share a piece with 
 - *Subtract* turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.
 - *Overlay* puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.
 - *Correlation* is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The region is chosen because its pixels agree, so read this as a description of the match and not as a test.
+- *Skip text and plots* limits the search to photos, blots, and other solid panels when the image is a full figure on a white page. Without it, repeated labels and axes show up as matches. Turn it off to search everything.
 - *Match brightness and contrast* adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values.
 
 ## What a match means
 
-A match shows that two pieces of an image look the same. It doesn't show why. Some repeats are expected, such as axis labels, logos, repeating patterns, and a control panel that is openly reused. Check the figure legend before drawing a conclusion.
+A match shows that two pieces of an image look the same. It doesn't show why. Some repeats are expected, such as plot frames, logos, repeating patterns, and a control panel that is openly reused. Check the figure legend before drawing a conclusion.
 
 Finding nothing doesn't mean that nothing was copied. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed, and it can struggle with western blot bands because they have little texture. Use the highest-resolution version of a figure that you can get. Images over 1,600 pixels are scaled down, so crop a large figure to the panels you care about.
+
+The app was tested on published figures that were later corrected for duplicated panels, including examples from [Bik et al. (2016)](https://doi.org/10.1128/mBio.00809-16). It found most of the known duplicates, but it missed some repeated blot bands.
 
 ## How it works
 

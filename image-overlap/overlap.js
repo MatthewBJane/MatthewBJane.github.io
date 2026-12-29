@@ -6,7 +6,7 @@
   if (!app) return;
   var MAX = 1600, $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
   var pics = [null, null], worker = null, found = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
-  var opt = { mode: "subtract", whole: true, zoom: true, level: true };
+  var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true };
   var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- loading ---------- */
@@ -88,7 +88,7 @@
     if (!A) { say("The animation will appear here."); return; }
     app.classList.add("is-busy"); say("Searching…");
     var data = function (p) { return p.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, p.w, p.h); };
-    var src = "var E = (" + OverlapEngine.toString() + ")();\nonmessage = function (e) { try { postMessage({ done: E.find(e.data.a, e.data.b, function (t) { postMessage({ say: t }); }) }); } catch (x) { postMessage({ fail: String(x) }); } };";
+    var src = "var E = (" + OverlapEngine.toString() + ")();\nonmessage = function (e) { try { postMessage({ done: E.find(e.data.a, e.data.b, function (t) { postMessage({ say: t }); }, { panels: e.data.panels }) }); } catch (x) { postMessage({ fail: String(x) }); } };";
     var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
     worker = new Worker(url);
     worker.onmessage = function (e) {
@@ -103,7 +103,7 @@
       if (matchMedia("(max-width: 860px)").matches) $(".as-output").scrollIntoView({ behavior: still ? "auto" : "smooth" });
     };
     worker.onerror = function () { app.classList.remove("is-busy"); say("Something went wrong while comparing the images. A smaller image may work.", true); };
-    worker.postMessage({ a: data(A), b: B ? data(pics[1]) : null });
+    worker.postMessage({ a: data(A), b: B ? data(pics[1]) : null, panels: opt.panels });
   }
 
   /* ---------- results ---------- */
@@ -295,6 +295,7 @@
     else if (t.name === "io-what") opt.whole = t.value === "whole";
     else if (t.dataset.opt) { opt[t.dataset.opt] = t.checked; t.nextElementSibling.textContent = t.checked ? "On" : "Off"; }
     else return;
+    if (t.dataset.opt === "panels") return search();
     if (scene) build();
   });
   new MutationObserver(function () { if (scene && !playing) draw(ctx, canvas.width, canvas.height, clock); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });

@@ -15,7 +15,7 @@ function OverlapEngine() {
   /* ---------- image helpers (gray = {w, h, d: Float32Array, 0..255}) ---------- */
   function toGray(img) {
     var n = img.width * img.height, d = new Float32Array(n), p = img.data;
-    for (var i = 0, j = 0; i < n; i++, j += 4) d[i] = 0.299 * p[j] + 0.587 * p[j + 1] + 0.114 * p[j + 2];
+    for (var i = 0, j = 0; i < n; i++, j += 4) d[i] = (p[j] + p[j + 1] + p[j + 2]) / 3;   // equal weights: blue stains would vanish in luminance
     return { w: img.width, h: img.height, d: d };
   }
   function blur(g, sigma) {
@@ -40,7 +40,7 @@ function OverlapEngine() {
         for (x = 0; x < w; x++) out[row + x] += kk * tmp[o + x];
       }
     }
-    return { w: w, h: h, d: out };
+    return { w: w, h: h, d: out, mask: g.mask };
   }
   function resize(g, w, h) {
     var out = new Float32Array(w * h), fx = g.w / w, fy = g.h / h;
@@ -54,13 +54,44 @@ function OverlapEngine() {
     return (1 - b) * ((1 - a) * d[i] + a * d[i + 1]) + b * ((1 - a) * d[i + g.w] + a * d[i + g.w + 1]);
   }
 
+  /* ---------- picture panels ----------
+     In a journal figure, everything on the white page that is not reachable from the
+     edge is a panel, a letter, or a plot. Panels are the large solid ones.
+     Returns a mask (1 = search here), or null when the whole image is one picture. */
+  function panels(g) {
+    var w = g.w, h = g.h, n = w * h, bg = new Uint8Array(n), q = new Int32Array(n), a = 0, b = 0, i, x, y, WH = 244;
+    function push(j) { if (!bg[j] && g.d[j] >= WH) { bg[j] = 1; q[b++] = j; } }
+    for (x = 0; x < w; x++) { push(x); push(n - 1 - x); }
+    for (y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    if (b < 0.25 * (w + h)) return null;
+    while (a < b) { i = q[a++]; x = i % w; if (x) push(i - 1); if (x < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < n - w) push(i + w); }
+    var seen = new Uint8Array(n), mask = new Uint8Array(n), kept = 0, least = Math.max(16, Math.min(w, h) * 0.02);
+    for (var s = 0; s < n; s++) {
+      if (bg[s] || seen[s]) continue;
+      a = 0; b = 0; q[b++] = s; seen[s] = 1;
+      var x0 = w, x1 = 0, y0 = h, y1 = 0;
+      while (a < b) {
+        i = q[a++]; x = i % w; y = (i / w) | 0;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x && !bg[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; q[b++] = i - 1; }
+        if (x < w - 1 && !bg[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; q[b++] = i + 1; }
+        if (y && !bg[i - w] && !seen[i - w]) { seen[i - w] = 1; q[b++] = i - w; }
+        if (y < h - 1 && !bg[i + w] && !seen[i + w]) { seen[i + w] = 1; q[b++] = i + w; }
+      }
+      var bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      if (Math.min(bw, bh) < least || Math.max(bw, bh) < 3 * least || b < 0.55 * bw * bh) continue;
+      for (i = 0; i < b; i++) mask[q[i]] = 1;
+      kept += b;
+    }
+    return kept > 0.02 * n ? mask : null;
+  }
+
   /* ---------- SIFT ---------- */
   var S = 3, SIG0 = 1.6;
-  function sift(gray, cap) {
-    var F = features(gray, cap, 0.02);
-    return F.n < 800 ? features(gray, cap, 0.005) : F;      // faint images need a lower bar
+  function sift(gray, cap, mask) {
+    return features(gray, cap, 0.006, mask);
   }
-  function features(gray, cap, contrast) {
+  function features(gray, cap, contrast, mask) {
     // sx, sy: working pixels per original pixel
     var sx = 1, sy = 1, base = gray, assumed = 0.5;
     if (Math.max(gray.w, gray.h) < 700) { base = resize(gray, gray.w * 2, gray.h * 2); sx = sy = 2; assumed = 1; }
@@ -81,9 +112,13 @@ function OverlapEngine() {
       base = { w: nx, h: ny, d: half };
       scale *= 2; oct++;
     }
+    if (mask) kps = kps.filter(function (p) {
+      var x = Math.round((p.x + 0.5) / sx - 0.5), y = Math.round((p.y + 0.5) / sy - 0.5), e = 3;
+      return x >= e && y >= e && x < gray.w - e && y < gray.h - e && mask[y * gray.w + x] && mask[y * gray.w + x - e] && mask[y * gray.w + x + e] && mask[(y - e) * gray.w + x] && mask[(y + e) * gray.w + x];
+    });
     // keep the strongest, spread over the image so one busy panel can't use them all
     if (kps.length > cap) {
-      var W = gray.w * sx, H = gray.h * sy, T = 8, bins = {};
+      var W = gray.w * sx, H = gray.h * sy, T = 12, bins = {};
       kps.sort(function (p, q) { return q.c - p.c; });
       kps.forEach(function (p) {
         var key = Math.floor(p.x / W * T) + "_" + Math.floor(p.y / H * T);
@@ -319,11 +354,28 @@ function OverlapEngine() {
   }
   // Region where A and warped B are locally correlated, grown from the matched points.
   function region(A, B, T, inl) {
-    var strict = regionAt(A, B, T, inl, 0.92);
-    return strict && strict.n >= 60 ? strict : regionAt(A, B, T, inl, 0.78);
+    var R = regionAt(A, B, T, inl, 0.92, 7);
+    if (!R || R.n < 60) R = regionAt(A, B, T, inl, 0.78, 7);
+    // mostly disagreement inside the outline: it has spilled into neighboring panels
+    if (R && R.agree < 0.65) { var t = regionAt(A, B, T, inl, 0.92, 2); if (t && t.n >= 60 && t.agree > R.agree) R = t; }
+    return R;
   }
-  function regionAt(A, B, T, inl, cut) {
-    var w = A.w, h = A.h, W = warp(B, T, 0, 0, w, h), n = (w + 1) * (h + 1), R = 9, ST = 3, gap = 7;
+  function regionAt(A, B, T, inl, cut, gap) {
+    var x0 = 1e9, y0 = 1e9, x1 = 0, y1 = 0, pad = 60;
+    inl.forEach(function (m) { x0 = Math.min(x0, m.ax); y0 = Math.min(y0, m.ay); x1 = Math.max(x1, m.ax); y1 = Math.max(y1, m.ay); });
+    for (;;) {
+      var a = Math.max(0, Math.floor(x0 - pad)), b = Math.max(0, Math.floor(y0 - pad)), c = Math.min(A.w, Math.ceil(x1 + pad)), d = Math.min(A.h, Math.ceil(y1 + pad));
+      var R = regionIn(A, B, T, inl, cut, gap, a, b, c - a, d - b);
+      if (!R) return null;
+      var q = R.box, hit = (a > 0 && q[0] < a + 30) || (b > 0 && q[1] < b + 30) || (c < A.w && q[2] > c - 30) || (d < A.h && q[3] > d - 30);
+      if (!hit) return R;
+      pad = pad * 2 + 60;
+    }
+  }
+  function regionIn(A0, B, T, inl, cut, gap, ox, oy, w, h) {
+    var A = { w: w, h: h, d: new Float32Array(w * h) };
+    for (var yy = 0; yy < h; yy++) A.d.set(A0.d.subarray((yy + oy) * A0.w + ox, (yy + oy) * A0.w + ox + w), yy * w);
+    var W = warp(B, T, ox, oy, w, h), n = (w + 1) * (h + 1), R = 9, ST = 3;
     var I = [0, 0, 0, 0, 0, 0].map(function () { return new Float64Array(n); });
     for (var y = 0; y < h; y++) {
       var r = [0, 0, 0, 0, 0, 0];
@@ -333,20 +385,23 @@ function OverlapEngine() {
         for (var k = 0; k < 6; k++) I[k][(y + 1) * (w + 1) + x + 1] = I[k][y * (w + 1) + x + 1] + r[k];
       }
     }
-    var gw = Math.floor(w / ST), gh = Math.floor(h / ST), pass = new Uint8Array(gw * gh), s = new Float64Array(6);
+    var gw = Math.floor(w / ST), gh = Math.floor(h / ST), pass = new Uint8Array(gw * gh), busy = new Uint8Array(gw * gh), va2 = new Float32Array(gw * gh), s = new Float64Array(6);
     for (var gy = 0; gy < gh; gy++) for (var gx = 0; gx < gw; gx++) {
       var cx = gx * ST + 1, cy = gy * ST + 1;
       if (!W.ok[cy * w + cx]) continue;
+      if (A0.mask && !A0.mask[(cy + oy) * A0.w + cx + ox]) continue;
+      if (B.mask) { var U = cx + ox, V = cy + oy; if (!B.mask[Math.round(T[3] * U + T[4] * V + T[5]) * B.w + Math.round(T[0] * U + T[1] * V + T[2])]) continue; }
       var xa = Math.max(0, cx - R), xb = Math.min(w, cx + R + 1), ya = Math.max(0, cy - R), yb = Math.min(h, cy + R + 1);
       for (k = 0; k < 6; k++) s[k] = I[k][yb * (w + 1) + xb] - I[k][ya * (w + 1) + xb] - I[k][yb * (w + 1) + xa] + I[k][ya * (w + 1) + xa];
       if (s[0] < 0.4 * (xb - xa) * (yb - ya)) continue;
       var va = s[3] / s[0] - s[1] * s[1] / s[0] / s[0], vb = s[4] / s[0] - s[2] * s[2] / s[0] / s[0], co = s[5] / s[0] - s[1] * s[2] / s[0] / s[0];
+      if (va > 9 || vb > 9) { busy[gy * gw + gx] = 1; va2[gy * gw + gx] = Math.max(va, vb); }
       if (va > 2 && vb > 2 && co > cut * Math.sqrt(va * vb)) pass[gy * gw + gx] = 1;
     }
     // components, linked across gaps of up to `gap` grid steps
     var lab = new Int32Array(gw * gh), best = null, L = 0;
     inl.forEach(function (m) {
-      var sx = Math.min(gw - 1, Math.max(0, Math.round(m.ax / ST))), sy = Math.min(gh - 1, Math.max(0, Math.round(m.ay / ST)));
+      var sx = Math.min(gw - 1, Math.max(0, Math.round((m.ax - ox) / ST))), sy = Math.min(gh - 1, Math.max(0, Math.round((m.ay - oy) / ST)));
       var at = sy * gw + sx;
       if (!pass[at] || lab[at]) return;
       L++; lab[at] = L;
@@ -368,11 +423,28 @@ function OverlapEngine() {
       var p = (((g / gw) | 0) * ST + 1) * w + (g % gw) * ST + 1, a = A.d[p], b = W.d[p]; pts[z] = p;
       sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b;
     });
+    // inside the outline of the region, how much of what could agree does agree?
+    var row = {}, col = {}, inR = new Uint8Array(gw * gh), could = 0, does = 0, hist = new Float64Array(32), tot = 0;
+    best.pts.forEach(function (g) {
+      var X = g % gw, Y = (g / gw) | 0; inR[g] = 1;
+      row[Y] = row[Y] ? [Math.min(row[Y][0], X), Math.max(row[Y][1], X)] : [X, X]; col[X] = col[X] ? [Math.min(col[X][0], Y), Math.max(col[X][1], Y)] : [Y, Y];
+    });
+    for (gy = best.y0; gy <= best.y1; gy++) for (gx = best.x0; gx <= best.x1; gx++) {
+      if (!row[gy] || !col[gx] || gx < row[gy][0] || gx > row[gy][1] || gy < col[gx][0] || gy > col[gx][1]) continue;
+      var o2 = gy * gw + gx; tot++; hist[Math.min(31, Math.max(0, A.d[(gy * ST + 1) * w + gx * ST + 1] / 8 | 0))]++;
+      if (busy[o2]) { could++; if (inR[o2] || pass[o2]) does++; }
+    }
+    // text and line art: nearly every pixel is one of two shades
+    var pk = 0; for (k = 0; k < 32; k++) if (hist[k] > hist[pk]) pk = k;
+    var one = 0, two = 0;
+    for (k = 0; k < 32; k++) { if (Math.abs(k - pk) <= 1) one += hist[k]; }
+    for (k = 0; k < 31; k++) if (Math.abs(k - pk) > 4 && Math.abs(k + 1 - pk) > 4) two = Math.max(two, hist[k] + hist[k + 1]);
     var cv = sab / N - sa * sb / N / N, sda = Math.sqrt(Math.max(1e-9, saa / N - sa * sa / N / N)), sdb = Math.sqrt(Math.max(1e-9, sbb / N - sb * sb / N / N));
     return {
-      n: N, area: N * ST * ST, r: cv / sda / sdb, sd: sda, pts: pts,
+      n: N, area: N * ST * ST, r: cv / sda / sdb, sd: sda, agree: could ? does / could : 1, one: one / tot, two: two / tot,
+      pts: pts.map(function (p) { return ((p / w | 0) + oy) * A0.w + p % w + ox; }),
       gain: sda / sdb, bias: sa / N - sda / sdb * sb / N,
-      box: [best.x0 * ST, best.y0 * ST, Math.min(w, (best.x1 + 1) * ST), Math.min(h, (best.y1 + 1) * ST)]
+      box: [ox + best.x0 * ST, oy + best.y0 * ST, ox + Math.min(w, (best.x1 + 1) * ST), oy + Math.min(h, (best.y1 + 1) * ST)]
     };
   }
   // Gauss-Newton on brightness: gain * B(T x) + bias = A(x)
@@ -407,9 +479,32 @@ function OverlapEngine() {
     return bestT;
   }
   // blur both to the resolution of the coarser one, so that only content differs
+  function soft(g, sigma) {
+    var k = Math.round(sigma * 5) / 5; g.soft = g.soft || {};
+    if (!g.soft[k]) { if (Object.keys(g.soft).length > 5) g.soft = {}; g.soft[k] = blur(g, k); }
+    return g.soft[k];
+  }
+  // cheap look before the full comparison: do the patches around the matched points agree?
+  function plausible(A, B, T, inl) {
+    var L = levels(A, B, T, 1.6), a = L[0], b = L[1], good = {}, R = 10;
+    inl.forEach(function (m) {
+      var key = Math.round(m.ax / 6) + "_" + Math.round(m.ay / 6);
+      if (good[key] !== undefined) return;
+      var n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+      for (var y = -R; y <= R; y += 2) for (var x = -R; x <= R; x += 2) {
+        var u = Math.round(m.ax) + x, v = Math.round(m.ay) + y, X = T[0] * u + T[1] * v + T[2], Y = T[3] * u + T[4] * v + T[5];
+        if (u < 0 || v < 0 || u >= a.w || v >= a.h || X < 0 || Y < 0 || X >= b.w - 1 || Y >= b.h - 1) continue;
+        var p = a.d[v * a.w + u], q = sample(b, X, Y); n++; sa += p; sb += q; saa += p * p; sbb += q * q; sab += p * q;
+      }
+      var va = saa / n - sa * sa / n / n, vb = sbb / n - sb * sb / n / n;
+      good[key] = n > 40 && va > 1 && vb > 1 && sab / n - sa * sb / n / n > 0.7 * Math.sqrt(va * vb) ? 1 : 0;
+    });
+    var k = Object.keys(good), t = 0; k.forEach(function (q) { t += good[q]; });
+    return t >= 3 && t >= 0.4 * k.length;
+  }
   function levels(A, B, T, sig) {
     var s = Math.sqrt(Math.abs(T[0] * T[4] - T[1] * T[3])), up = s > 1 ? s : 1, dn = s < 1 ? 1 / s : 1;
-    return [blur(A, sig * dn), blur(B, sig * up)];
+    return [soft(A, sig * dn), soft(B, sig * up)];
   }
 
   function describe(T) {
@@ -438,7 +533,7 @@ function OverlapEngine() {
   function accept(ms, A, B, single, found, minVotes) {
     var fails = 0;
     ms.forEach(function (m) { m.v = -1; });
-    while (found.length < 8 && fails < 14) {
+    while (found.length < 24 && fails < 35) {
       var best = null;
       // votes only fall as matches are used up, so old counts are upper bounds
       ms.sort(function (p, q) { return (q.v < 0 ? 1e9 : q.v) - (p.v < 0 ? 1e9 : p.v); });
@@ -484,6 +579,7 @@ function OverlapEngine() {
   function test(ms, h, A, B, single) {
     var f = refineMatches(ms, h);
     if (!f || spots(f.inl) < 4) return null;
+    if (!plausible(A, B, f.T, f.inl)) return null;
     var T = f.T, L = levels(A, B, T, 2.2), R = region(L[0], L[1], T, f.inl);
     if (!R || R.n < 25) return null;
     T = align(L[0], L[1], T, R.pts, 15);
@@ -496,16 +592,18 @@ function OverlapEngine() {
     var inside = f.inl.filter(function (m) { return m.ax >= R.box[0] - 6 && m.ax <= R.box[2] + 6 && m.ay >= R.box[1] - 6 && m.ay <= R.box[3] + 6; });
     var pt = spots(inside), size = Math.sqrt(Math.abs(T[0] * T[4] - T[1] * T[3]));
     if (pt < 4) return null;
-    if (pt < 10 && (R.r < 0.95 || size > 2.5 || size < 0.4)) return null;    // weaker evidence needs more points
+    if (pt < 25 && R.r < 0.965) return null;
+    if (pt < 10 && (R.r < 0.985 || size > 2.5 || size < 0.4)) return null;    // weaker evidence needs more points
     if (single && overlap(R.box, mapBox(T, R.box)) > 0.5) return null;       // a piece matched to itself (symmetry)
-    return { T: T, box: R.box, area: R.area, r: R.r, gain: R.gain, bias: R.bias, points: inside.length, how: describe(T) };
+    return { T: T, box: R.box, area: R.area, r: R.r, gain: R.gain, bias: R.bias, points: inside.length, how: describe(T), agree: R.agree, one: R.one, two: R.two };
   }
 
-  function find(imgA, imgB, say) {
-    say = say || function () {};
-    var single = !imgB, A = toGray(imgA), B = single ? A : toGray(imgB), cap = 4000;
+  function find(imgA, imgB, say, opt) {
+    say = say || function () {}; opt = opt || {};
+    var single = !imgB, A = toGray(imgA), B = single ? A : toGray(imgB), cap = 5000;
     say("Finding features");
-    var FA = sift(A, cap), FB = single ? FA : sift(B, cap), found = [], ms = [];
+    if (opt.panels !== false) { A.mask = panels(A); if (!single) B.mask = panels(B); }
+    var FA = sift(A, cap, A.mask), FB = single ? FA : sift(B, cap, B.mask), found = [], ms = [];
     collect(FA, FB, single, "", ms, say);
     say("Checking the pixels");
     accept(ms, A, B, single, found, 5);
@@ -514,7 +612,9 @@ function OverlapEngine() {
       var more = ms.slice();
       more.forEach(function (m) { m.dead = false; });
       [[0, 0.6], [1, 0.6]].forEach(function (q) {
-        var s = squash(B, q[0], q[1]), F = sift(s.img, 2500), part = [];
+        var s = squash(B, q[0], q[1]), part = [], sm = null;
+        if (B.mask) { sm = new Uint8Array(s.img.w * s.img.h); for (var y = 0; y < s.img.h; y++) for (var x = 0; x < s.img.w; x++) sm[y * s.img.w + x] = B.mask[Math.min(B.h - 1, y * s.fy | 0) * B.w + Math.min(B.w - 1, x * s.fx | 0)]; }
+        var F = sift(s.img, 2500, sm);
         collect(FA, F, false, " that were stretched", part, say);
         part.forEach(function (m) {     // squashed coordinates -> B
           var T = m.T; m.bx = (m.bx + 0.5) * s.fx - 0.5; m.by = (m.by + 0.5) * s.fy - 0.5;
@@ -527,9 +627,10 @@ function OverlapEngine() {
       accept(more, A, B, single, found, 5);
     }
     found.sort(function (p, q) { return q.area - p.area; });
-    return { matches: found, features: [FA.n, FB.n] };
+    found = found.slice(0, 12);
+    return { matches: found, features: [FA.n, FB.n], masked: !!(A.mask || B.mask) };
   }
 
-  return { find: find, invert: invert, describe: describe, mapBox: mapBox };
+  return { find: find, invert: invert, describe: describe, mapBox: mapBox, panels: panels, toGray: toGray };
 }
 if (typeof module !== "undefined") module.exports = OverlapEngine;

@@ -399,6 +399,7 @@ window.MathJax = {
         <button type="button" class="btn btn-secondary io-ex2">Two images</button>
       </div>
       <div class="as-group">
+        <div class="io-opt"><span id="io-l0">Skip text and plots</span><label class="as-switch"><input type="checkbox" data-opt="panels" aria-labelledby="io-l0" checked=""><span>On</span></label></div>
         <div class="as-field io-whole" hidden="">
           <span class="as-field-label">What moves</span>
           <div class="as-seg" role="radiogroup" aria-label="What moves">
@@ -432,22 +433,24 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=bc66f33d"></script>
+<script src="image-overlap/engine.js?v=9514a42d"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/overlap.js?v=1f33a6a3"></script>
+<script src="image-overlap/overlap.js?v=00c2bdfd"></script>
 <section id="reading-the-output" class="level2">
 <h2 class="anchored" data-anchor-id="reading-the-output">Reading the output</h2>
 <ul>
 <li><em>Subtract</em> turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.</li>
 <li><em>Overlay</em> puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.</li>
 <li><em>Correlation</em> is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The region is chosen because its pixels agree, so read this as a description of the match and not as a test.</li>
+<li><em>Skip text and plots</em> limits the search to photos, blots, and other solid panels when the image is a full figure on a white page. Without it, repeated labels and axes show up as matches. Turn it off to search everything.</li>
 <li><em>Match brightness and contrast</em> adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values.</li>
 </ul>
 </section>
 <section id="what-a-match-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-match-means">What a match means</h2>
-<p>A match shows that two pieces of an image look the same. It doesn’t show why. Some repeats are expected, such as axis labels, logos, repeating patterns, and a control panel that is openly reused. Check the figure legend before drawing a conclusion.</p>
+<p>A match shows that two pieces of an image look the same. It doesn’t show why. Some repeats are expected, such as plot frames, logos, repeating patterns, and a control panel that is openly reused. Check the figure legend before drawing a conclusion.</p>
 <p>Finding nothing doesn’t mean that nothing was copied. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed, and it can struggle with western blot bands because they have little texture. Use the highest-resolution version of a figure that you can get. Images over 1,600 pixels are scaled down, so crop a large figure to the panels you care about.</p>
+<p>The app was tested on published figures that were later corrected for duplicated panels, including examples from <a href="https://doi.org/10.1128/mBio.00809-16">Bik et al.&nbsp;(2016)</a>. It found most of the known duplicates, but it missed some repeated blot bands.</p>
 </section>
 <section id="how-it-works" class="level2">
 <h2 class="anchored" data-anchor-id="how-it-works">How it works</h2>
