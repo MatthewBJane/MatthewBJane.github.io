@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Finds repeated pieces within one image, or between two images, even when a piece has been flipped, rotated, or stretched, and makes a GIF that shows the overlap.">
+<meta name="description" content="Finds duplicated pieces and splice lines in scientific images, figures, or a whole PDF, and makes a GIF that shows each one.">
 
 <title>Image Overlap Finder – Matthew B. Jané, PhD</title>
 <style>
@@ -94,14 +94,14 @@ window.MathJax = {
 
 <link rel="stylesheet" href="styles.css?v=24dcff9c">
 <meta property="og:title" content="Image Overlap Finder – Matthew B. Jané, PhD">
-<meta property="og:description" content="Finds repeated pieces within one image, or between two images, even when a piece has been flipped, rotated, or stretched, and makes a GIF that shows the overlap.">
+<meta property="og:description" content="Finds duplicated pieces and splice lines in scientific images, figures, or a whole PDF, and makes a GIF that shows each one.">
 <meta property="og:image" content="https://matthewbjane.com/images/social-card.png">
 <meta property="og:site_name" content="Matthew B. Jané, PhD">
 <meta property="og:locale" content="en_US">
 <meta property="og:image:height" content="630">
 <meta property="og:image:width" content="1200">
 <meta name="twitter:title" content="Image Overlap Finder – Matthew B. Jané, PhD">
-<meta name="twitter:description" content="Finds repeated pieces within one image, or between two images, even when a piece has been flipped, rotated, or stretched, and makes a GIF that shows the overlap.">
+<meta name="twitter:description" content="Finds duplicated pieces and splice lines in scientific images, figures, or a whole PDF, and makes a GIF that shows each one.">
 <meta name="twitter:image" content="https://matthewbjane.com/images/social-card.png">
 <meta name="twitter:creator" content="@MatthewBJane">
 <meta name="twitter:card" content="summary_large_image">
@@ -362,7 +362,7 @@ window.MathJax = {
 
 <div>
   <div class="description">
-    Finds repeated pieces within one image, or between two images, even when a piece has been flipped, rotated, or stretched, and makes a GIF that shows the overlap.
+    Finds duplicated pieces and splice lines in scientific images, figures, or a whole PDF, and makes a GIF that shows each one.
   </div>
 </div>
 
@@ -379,27 +379,33 @@ window.MathJax = {
 </header>
 
 
-<p>Scientific images sometimes contain the same piece twice, or share a piece with another image that is supposed to show something else. Add one image to look for repeated pieces within it, or two images to look for overlap between them. Pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your images are not uploaded anywhere, because the search runs in your browser.</p>
+<p>Scientific images sometimes contain the same piece twice, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, to look for both. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="image-overlap/overlap.css?v=54dd43fc">
-<div class="as-app sim-page" id="io-app">
+<link rel="stylesheet" href="image-overlap/overlap.css?v=2dfa747d">
+<div class="as-app sim-page" id="io-app" data-tab="copies">
+  <div class="as-tabs" role="tablist" aria-label="What to look for">
+    <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
+    <button type="button" role="tab" class="as-tab" data-tab="splices" aria-selected="false">Splices</button>
+  </div>
   <div class="as-body">
     <div class="as-controls">
-      <div class="io-file">
-        <label class="io-slot"><input type="file" accept="image/*" multiple=""><span class="io-thumb"></span><span class="io-name">Choose an image</span><span class="io-hint">or drop or paste it here</span></label>
-        <button type="button" class="io-clear" aria-label="Remove the first image" hidden="">×</button>
-      </div>
-      <div class="io-file">
-        <label class="io-slot"><input type="file" accept="image/*"><span class="io-thumb"></span><span class="io-name">Second image (optional)</span><span class="io-hint">or drop or paste it here</span></label>
-        <button type="button" class="io-clear" aria-label="Remove the second image" hidden="">×</button>
-      </div>
+      <label class="io-slot"><input type="file" accept="image/*,application/pdf,.pdf" multiple=""><span class="io-name">Choose images or a PDF</span><span class="io-hint">or drop or paste them here</span></label>
+      <div class="io-pics"></div>
+      <button type="button" class="btn btn-secondary io-all" hidden="">Remove all</button>
       <div class="as-key">Try an example</div>
       <div class="io-try">
-        <button type="button" class="btn btn-secondary io-ex1">One image</button>
-        <button type="button" class="btn btn-secondary io-ex2">Two images</button>
+        <button type="button" class="btn btn-secondary" data-ex="1">One image</button>
+        <button type="button" class="btn btn-secondary" data-ex="2">Two images</button>
+        <button type="button" class="btn btn-secondary" data-ex="3">Spliced blot</button>
       </div>
       <div class="as-group">
-        <div class="io-opt"><span id="io-l0">Skip text and plots</span><label class="as-switch"><input type="checkbox" data-opt="panels" aria-labelledby="io-l0" checked=""><span>On</span></label></div>
+        <div class="as-field">
+          <span class="as-field-label">Where to look</span>
+          <div class="as-seg" role="radiogroup" aria-label="Where to look">
+            <label><input type="radio" name="io-scope" value="all" checked="">Everywhere</label>
+            <label><input type="radio" name="io-scope" value="boxes">Boxed areas</label>
+          </div>
+        </div>
         <div class="as-field io-whole" hidden="">
           <span class="as-field-label">What moves</span>
           <div class="as-seg" role="radiogroup" aria-label="What moves">
@@ -407,21 +413,32 @@ window.MathJax = {
             <label><input type="radio" name="io-what" value="piece">Matching piece</label>
           </div>
         </div>
-        <div class="io-opt"><span id="io-l1">Zoom in on the match</span><label class="as-switch"><input type="checkbox" data-opt="zoom" aria-labelledby="io-l1" checked=""><span>On</span></label></div>
-        <div class="io-opt"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked=""><span>On</span></label></div>
+        <div class="io-opt io-dup"><span id="io-l0">Skip text and plots</span><label class="as-switch"><input type="checkbox" data-opt="panels" aria-labelledby="io-l0" checked=""><span>On</span></label></div>
+        <div class="io-opt"><span id="io-l1">Zoom in</span><label class="as-switch"><input type="checkbox" data-opt="zoom" aria-labelledby="io-l1" checked=""><span>On</span></label></div>
+        <div class="io-opt io-dup"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked=""><span>On</span></label></div>
+        <div class="io-opt io-spl"><span id="io-l3">Boost contrast</span><label class="as-switch"><input type="checkbox" data-opt="boost" aria-labelledby="io-l3" checked=""><span>On</span></label></div>
       </div>
     </div>
     <div class="as-output">
+      <div class="io-picker" hidden="">
+        <canvas class="io-pick" width="600" height="400"></canvas>
+        <div class="io-bar">
+          <span class="io-tell" role="status"></span>
+          <button type="button" class="btn btn-secondary io-unbox">Clear</button>
+          <button type="button" class="btn btn-primary io-go">Search</button>
+        </div>
+      </div>
       <p class="io-status" role="status"></p>
+      <button type="button" class="btn btn-secondary io-stop" hidden="">Stop and show what was found</button>
       <div class="io-result">
         <div class="as-toolbar">
-          <div class="as-seg" role="radiogroup" aria-label="Animation">
+          <div class="as-seg io-dup" role="radiogroup" aria-label="Animation">
             <label><input type="radio" name="io-mode" value="subtract" checked="">Subtract</label>
             <label><input type="radio" name="io-mode" value="overlay">Overlay</label>
           </div>
           <div class="as-actions"><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
         </div>
-        <div class="io-list"><div class="as-seg" role="radiogroup" aria-label="Matches found"></div></div>
+        <div class="io-list"><div class="as-seg" role="radiogroup" aria-label="Results"></div></div>
         <div class="as-stats"></div>
         <canvas class="io-canvas" role="img" width="1280" height="800"></canvas>
         <div class="io-bar">
@@ -433,28 +450,41 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=9514a42d"></script>
+<script src="image-overlap/engine.js?v=8882ad9b"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/overlap.js?v=00c2bdfd"></script>
-<section id="reading-the-output" class="level2">
-<h2 class="anchored" data-anchor-id="reading-the-output">Reading the output</h2>
+<script src="image-overlap/overlap.js?v=80e704dc"></script>
+<section id="choosing-where-to-look" class="level2">
+<h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
+<ul>
+<li><em>Everywhere</em> compares every image with itself and with every other image. For a PDF, it finds the figures on each page and compares all of them, which can take a few minutes for a long paper. You can stop early and see what was found.</li>
+<li><em>Boxed areas</em> looks only for the pieces you draw a box around, or checks only the panels you box for seams. Use it for western blots. A single band has too little detail for the automatic search, but it can be compared directly once you point to it. Pick a tight box around something distinctive, such as a band with an odd shape.</li>
+</ul>
+</section>
+<section id="duplicates" class="level2">
+<h2 class="anchored" data-anchor-id="duplicates">Duplicates</h2>
 <ul>
 <li><em>Subtract</em> turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.</li>
 <li><em>Overlay</em> puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.</li>
-<li><em>Correlation</em> is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The region is chosen because its pixels agree, so read this as a description of the match and not as a test.</li>
-<li><em>Skip text and plots</em> limits the search to photos, blots, and other solid panels when the image is a full figure on a white page. Without it, repeated labels and axes show up as matches. Turn it off to search everything.</li>
+<li><em>Correlation</em> is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.</li>
+<li><em>Skip text and plots</em> limits the search to photos, blots, and other solid panels when the image is a figure on a white page. Without it, repeated labels and axes show up as matches.</li>
 <li><em>Match brightness and contrast</em> adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values.</li>
 </ul>
 </section>
-<section id="what-a-match-means" class="level2">
-<h2 class="anchored" data-anchor-id="what-a-match-means">What a match means</h2>
-<p>A match shows that two pieces of an image look the same. It doesn’t show why. Some repeats are expected, such as plot frames, logos, repeating patterns, and a control panel that is openly reused. Check the figure legend before drawing a conclusion.</p>
-<p>Finding nothing doesn’t mean that nothing was copied. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed, and it can struggle with western blot bands because they have little texture. Use the highest-resolution version of a figure that you can get. Images over 1,600 pixels are scaled down, so crop a large figure to the panels you care about.</p>
-<p>The app was tested on published figures that were later corrected for duplicated panels, including examples from <a href="https://doi.org/10.1128/mBio.00809-16">Bik et al.&nbsp;(2016)</a>. It found most of the known duplicates, but it missed some repeated blot bands.</p>
+<section id="splices" class="level2">
+<h2 class="anchored" data-anchor-id="splices">Splices</h2>
+<p>The app looks for straight vertical or horizontal lines inside a panel where the pixels on one side don’t continue into the other. The arrow moves along the line, and <em>Boost contrast</em> stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends.</p>
+<p>Borders also break an image abruptly, so the app rules them out in three ways. It ignores the edges of each panel. It ignores drawn lines, which are darker or lighter than both of their sides. It also ignores places where one side is a flat color, such as a gap between panels. Some still get through, such as gridlines in a plot, the sharp edge of a gel lane, or two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.</p>
+</section>
+<section id="what-a-result-means" class="level2">
+<h2 class="anchored" data-anchor-id="what-a-result-means">What a result means</h2>
+<p>A result shows that two pieces look the same, or that a line looks abrupt. It doesn’t show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.</p>
+<p>Finding nothing doesn’t mean that nothing was changed. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed. Use the highest-resolution version of a figure that you can get.</p>
+<p>The app was tested on published figures that were later corrected for duplicated panels, including examples from <a href="https://doi.org/10.1128/mBio.00809-16">Bik et al.&nbsp;(2016)</a>, and on the examples of altered blots in <a href="https://doi.org/10.1083/jcb.200406019">Rossner and Yamada (2004)</a>.</p>
 </section>
 <section id="how-it-works" class="level2">
 <h2 class="anchored" data-anchor-id="how-it-works">How it works</h2>
-<p>The app finds distinctive points in the image and describes the surroundings of each one in a way that doesn’t depend on its size or rotation (SIFT; <a href="https://doi.org/10.1023/B:VISI.0000029664.99615.94">Lowe, 2004</a>). It compares every point with every other point, and again with mirrored versions. When several pairs of points agree on one affine transformation, meaning one combination of shift, rotation, resizing, stretch, and flip, the app lines the two pieces up and refines the fit on the pixels themselves. The match is the area where the aligned pixels are locally correlated.</p>
+<p>For duplicates, the app finds distinctive points in each image and describes the surroundings of each one in a way that doesn’t depend on its size or rotation (SIFT; <a href="https://doi.org/10.1023/B:VISI.0000029664.99615.94">Lowe, 2004</a>). It compares the points with each other, and again with mirrored versions. When several pairs agree on one affine transformation, meaning one combination of shift, rotation, resizing, stretch, and flip, the app lines the two pieces up and refines the fit on the pixels themselves. The match is the area where the aligned pixels are locally correlated. A boxed area is also slid across each image directly, in every quarter turn, flipped or not, at three sizes.</p>
+<p>For splices, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column and row of a panel and keeps the lines that stand far above the rest.</p>
 
 
 </section>

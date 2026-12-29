@@ -1,13 +1,16 @@
 /* Image Overlap Finder (image-overlap.qmd): page, animation, and GIF export.
-   The matching is in engine.js (run in a Web Worker), the GIF writer in gif.js. */
+   The analysis is in engine.js (run in a Web Worker), the GIF writer in gif.js.
+   PDFs are read with pdf.js, which is loaded only when someone adds one. */
 (function () {
   "use strict";
   var app = document.getElementById("io-app");
   if (!app) return;
-  var MAX = 1600, $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
-  var pics = [null, null], worker = null, found = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
-  var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true };
-  var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var MAX = 2400, MANY = 24, PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
+  var $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
+  var pics = [], worker = null, found = [], partial = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
+  var tab = "copies", scope = "all", boxes = [], look = 0, loading = 0;
+  var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true };
+  var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), pick = $(".io-pick"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- loading ---------- */
   function newCanvas(w, h) { var c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
@@ -17,30 +20,71 @@
     g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, c.width, c.height);
     return { c: c, w: c.width, h: c.height, name: name, shrunk: s < 1 };
   }
-  function load(file, slot) {
-    var url = URL.createObjectURL(file), im = new Image();
-    im.onload = function () { pics[slot] = toPic(im, im.naturalWidth, im.naturalHeight, file.name || "Pasted image"); URL.revokeObjectURL(url); slots(); search(); };
-    im.onerror = function () { URL.revokeObjectURL(url); say("This browser can't open " + (file.name || "that file") + ". Save it as a PNG or JPEG and try again.", true); };
-    im.src = url;
-  }
-  function take(files, slot) {
-    files = Array.prototype.filter.call(files || [], function (f) { return /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name); });
-    if (!files.length) return;
-    if (files.length > 1) { load(files[0], 0); load(files[1], 1); } else load(files[0], slot);
-  }
-  function slots() {
-    app.querySelectorAll(".io-slot").forEach(function (el, i) {
-      var p = pics[i], pre = el.querySelector(".io-thumb");
-      el.classList.toggle("is-full", !!p);
-      pre.innerHTML = "";
-      if (p) { var s = Math.min(1, 300 / p.w, 220 / p.h), t = newCanvas(p.w * s, p.h * s), g = t.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(p.c, 0, 0, t.width, t.height); pre.appendChild(t); }
-      el.querySelector(".io-name").textContent = p ? p.name : (i ? "Second image (optional)" : "Choose an image");
-      el.querySelector(".io-hint").textContent = p ? p.w + " × " + p.h + " px" + (p.shrunk ? " (scaled down)" : "") : "or drop or paste it here";
-      el.parentNode.querySelector(".io-clear").hidden = !p;
+  function pixels(p) { return p.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, p.w, p.h); }
+  function readImage(file) {
+    return new Promise(function (ok, no) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () { URL.revokeObjectURL(url); ok([toPic(im, im.naturalWidth, im.naturalHeight, file.name && file.name !== "image.png" ? file.name : "Image " + (pics.length + 1))]); };
+      im.onerror = function () { URL.revokeObjectURL(url); no(new Error("This browser can't open " + (file.name || "that file") + ". Save it as a PNG or JPEG and try again.")); };
+      im.src = url;
     });
+  }
+  // PDF: draw each page, keep the part that holds photos, blots, or other solid panels
+  async function readPdf(file) {
+    var lib, task, doc, out = [], i;
+    say("Opening " + file.name + "…");
+    try { lib = await import(PDFJS + "legacy/build/pdf.min.mjs"); lib.GlobalWorkerOptions.workerSrc = PDFJS + "legacy/build/pdf.worker.min.mjs"; }
+    catch (e) { throw new Error("The PDF reader could not be loaded. Check your connection, or add the figures as images."); }
+    try { task = lib.getDocument({ data: await file.arrayBuffer(), cMapUrl: PDFJS + "cmaps/", cMapPacked: true, standardFontDataUrl: PDFJS + "standard_fonts/", wasmUrl: PDFJS + "wasm/", iccUrl: PDFJS + "iccs/", isEvalSupported: false }); doc = await task.promise; }
+    catch (e) { throw new Error(e && e.name === "PasswordException" ? "That PDF is locked with a password." : "That PDF could not be read. Try adding its figures as images."); }
+    for (i = 1; i <= Math.min(doc.numPages, 80) && out.length < MANY; i++) {
+      say("Looking for figures on page " + i + " of " + doc.numPages + "…");
+      var page = await doc.getPage(i), v = page.getViewport({ scale: 1 }), k = Math.min(3, 2300 / Math.max(v.width, v.height)), view = page.getViewport({ scale: k }), c = newCanvas(view.width, view.height), g = c.getContext("2d", { willReadFrequently: true });
+      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: g, canvas: c, viewport: view }).promise;
+      var mask = engine.panels(engine.toGray(g.getImageData(0, 0, c.width, c.height)), true), b = [0, 0, c.width, c.height];
+      if (mask) {
+        var big = mask.boxes.filter(function (q) { return Math.min(q[2] - q[0], q[3] - q[1]) > 34 && (q[2] - q[0]) * (q[3] - q[1]) > 9000; });
+        if (!big.length) { page.cleanup(); continue; }
+        b = big.reduce(join); var m = 24; b = [Math.max(0, b[0] - m), Math.max(0, b[1] - m), Math.min(c.width, b[2] + m), Math.min(c.height, b[3] + m)];
+      }
+      var part = newCanvas(b[2] - b[0], b[3] - b[1]); part.getContext("2d").drawImage(c, -b[0], -b[1]);
+      var p = toPic(part, part.width, part.height, "page " + i); p.page = { top: b[1] / c.height, left: b[0] / c.height, scale: part.height / p.h / c.height };
+      out.push(p); page.cleanup();
+    }
+    await task.destroy();
+    if (!out.length) throw new Error("No photos, blots, or other solid panels were found in " + file.name + ". You can add its figures as images instead.");
+    return out;
+  }
+  async function take(files) {
+    files = Array.prototype.filter.call(files || [], function (f) { return /^image\/|pdf$/.test(f.type) || /\.(png|jpe?g|webp|gif|bmp|tiff?|pdf)$/i.test(f.name); });
+    if (!files.length || loading) return;
+    halt(); loading = 1; clearResults(); app.classList.add("is-busy"); if (demo) { pics = []; boxes = []; demo = false; }
+    var err = "";
+    for (var i = 0; i < files.length; i++) {
+      try { var got = await (/pdf$/i.test(files[i].type) || /\.pdf$/i.test(files[i].name) ? readPdf(files[i]) : readImage(files[i])); pics = pics.concat(got).slice(0, MANY); }
+      catch (e) { err = e.message; }
+    }
+    loading = 0; app.classList.remove("is-busy"); thumbs();
+    if (err) say(err, true); else begin();
+  }
+  function thumbs() {
+    var box = $(".io-pics"); box.innerHTML = "";
+    pics.forEach(function (p, i) {
+      var d = document.createElement("div"), b = document.createElement("button"), x = document.createElement("button"), s = Math.min(1, 220 / p.w, 160 / p.h), t = newCanvas(p.w * s, p.h * s), g = t.getContext("2d"), n = document.createElement("span");
+      g.imageSmoothingQuality = "high"; g.drawImage(p.c, 0, 0, t.width, t.height);
+      d.className = "io-thumb" + (i === look && scope === "boxes" ? " is-on" : ""); b.type = x.type = "button"; b.className = "io-open"; x.className = "io-clear"; x.textContent = "×";
+      n.textContent = p.name; b.title = p.name + ", " + p.w + " × " + p.h + " px"; x.setAttribute("aria-label", "Remove " + p.name);
+      b.appendChild(t); b.appendChild(n); d.appendChild(b); d.appendChild(x); box.appendChild(d);
+      b.addEventListener("click", function () { look = i; if (scope === "boxes") { thumbs(); drawPick(); } });
+      x.addEventListener("click", function () { if (loading) return; pics.splice(i, 1); boxes = boxes.filter(function (q) { return q.pic !== i; }); boxes.forEach(function (q) { if (q.pic > i) q.pic--; }); look = Math.min(look, Math.max(0, pics.length - 1)); thumbs(); begin(); });
+    });
+    $(".io-name").textContent = pics.length ? "Add more images or a PDF" : "Choose images or a PDF";
+    $(".io-all").hidden = pics.length < 2;
   }
 
   /* ---------- examples: drawn here, so there is no real data in them ---------- */
+  var demo = false;
   function cells(w, h, seed) {
     function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
     var c = newCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true }), i;
@@ -59,51 +103,95 @@
     g.putImageData(d, 0, 0);
     return c;
   }
-  function example(two) {
-    var g, c;
-    if (!two) {
+  function blot(w, h, seed, tone) {
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    var c = newCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true }), d = g.createImageData(w, h), B = [], x, y, i;
+    for (i = 0; i < w / 84; i++) { var a = 50 + rnd() * 110; B.push([42 + i * 84 + rnd() * 6, h * 0.4 + rnd() * 5, 27, 8, a], [42 + i * 84, h * 0.72 + rnd() * 6, 24, 5, a * 0.35 * rnd()]); }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var v = tone + 7 * Math.sin(x / 90 + seed % 7) + 5 * Math.sin(y / 45);
+      B.forEach(function (b) { var u = (x - b[0]) / b[2]; v -= b[4] * Math.exp(-Math.pow(u * u, 2) - Math.pow((y - b[1] - 3 * u * u) / b[3], 2)); });
+      v += (rnd() + rnd() + rnd() - 1.5) * 7; i = (y * w + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255;
+    }
+    g.putImageData(d, 0, 0); return c;
+  }
+  function example(n) {
+    var g, c; if (loading) return;
+    halt(); boxes = []; look = 0; demo = true;
+    if (n === 1) {
       c = cells(720, 500, 11); g = c.getContext("2d");
       var p = newCanvas(170, 140); p.getContext("2d").drawImage(c, 60, 50, 170, 140, 0, 0, 170, 140);
       g.save(); g.translate(540, 335); g.rotate(Math.PI / 2); g.scale(-1.25, 1); g.drawImage(p, -85, -70); g.restore();
-      pics = [toPic(c, 720, 500, "Simulated image"), null];
-    } else {
+      pics = [toPic(c, 720, 500, "Simulated image")];
+    } else if (n === 2) {
       c = cells(860, 560, 29);
       var a = newCanvas(500, 400), b = newCanvas(500, 400);
       a.getContext("2d").drawImage(c, 0, 0, 500, 400, 0, 0, 500, 400);
       g = b.getContext("2d"); g.filter = "brightness(0.8)"; g.translate(500, 400); g.rotate(Math.PI); g.drawImage(c, 310, 130, 500, 400, 0, 0, 500, 400);
       pics = [toPic(a, 500, 400, "Simulated image 1"), toPic(b, 500, 400, "Simulated image 2")];
+    } else {
+      c = newCanvas(760, 260); g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 760, 260);
+      g.drawImage(blot(672, 180, 5, 205), 44, 40); g.drawImage(blot(672, 180, 77, 190), 420, 0, 252, 180, 464, 40, 252, 180);
+      g.strokeStyle = "#111"; g.lineWidth = 2; g.strokeRect(44, 40, 672, 180);
+      pics = [toPic(c, 760, 260, "Simulated blot")];
     }
-    slots(); search();
+    setTab(n === 3 ? "splices" : "copies"); setScope("all"); thumbs(); begin();
   }
+
+  /* ---------- drawing boxes ---------- */
+  var drag = null;
+  function drawPick() {
+    var p = pics[look], on = scope === "boxes" && !!p;
+    $(".io-picker").hidden = !on; if (!on) return;
+    var s = Math.min(1, 1500 / p.w); pick.width = p.w * s; pick.height = p.h * s;
+    var g = pick.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(p.c, 0, 0, pick.width, pick.height);
+    boxes.concat(drag ? [drag] : []).forEach(function (b) {
+      if (b.pic !== look) return;
+      var q = [b.box[0] * s, b.box[1] * s, (b.box[2] - b.box[0]) * s, (b.box[3] - b.box[1]) * s], w = pick.width / 260;
+      g.fillStyle = "rgba(3,229,255,0.12)"; g.fillRect(q[0], q[1], q[2], q[3]);
+      g.strokeStyle = "#111"; g.lineWidth = w * 1.9; g.strokeRect(q[0], q[1], q[2], q[3]); g.strokeStyle = "#03e5ff"; g.lineWidth = w; g.strokeRect(q[0], q[1], q[2], q[3]);
+    });
+    $(".io-go").disabled = !boxes.length || !!worker; $(".io-unbox").disabled = !boxes.length;
+    $(".io-tell").textContent = boxes.length ? boxes.length + (boxes.length > 1 ? " areas" : " area") + " selected." : (tab === "splices" ? "Drag a box around each panel you want checked." : "Drag a box around each piece you want to look for.") + (pics.length > 1 ? " Click a thumbnail to change pictures." : "");
+  }
+  function spot(e) { var r = pick.getBoundingClientRect(), p = pics[look]; return [Math.max(0, Math.min(p.w, (e.clientX - r.left) / r.width * p.w)), Math.max(0, Math.min(p.h, (e.clientY - r.top) / r.height * p.h))]; }
+  pick.addEventListener("pointerdown", function (e) { if (e.button) return; e.preventDefault(); pick.setPointerCapture(e.pointerId); var q = spot(e); drag = { pic: look, from: q, box: [q[0], q[1], q[0], q[1]] }; });
+  pick.addEventListener("pointermove", function (e) { if (!drag) return; var q = spot(e), f = drag.from; drag.box = [Math.min(f[0], q[0]), Math.min(f[1], q[1]), Math.max(f[0], q[0]), Math.max(f[1], q[1])]; drawPick(); });
+  function drop() { if (!drag) return; var b = drag.box, d = drag; drag = null; if (b[2] - b[0] > 9 && b[3] - b[1] > 9) boxes.push({ pic: d.pic, box: b }); drawPick(); }
+  pick.addEventListener("pointerup", drop); pick.addEventListener("pointercancel", function () { drag = null; drawPick(); });
 
   /* ---------- searching ---------- */
   function say(t, bad) { var s = $(".io-status"); s.textContent = t; s.classList.toggle("is-bad", !!bad); s.hidden = !t; }
-  function reset() {
-    if (worker) { worker.terminate(); worker = null; }
-    stop(); found = []; scene = null; app.classList.remove("has-match", "is-busy");
+  function halt() { if (worker) { worker.terminate(); worker = null; } app.classList.remove("is-busy"); $(".io-stop").hidden = true; }
+  function clearResults() { stop(); found = []; partial = []; scene = null; app.classList.remove("has-match"); }
+  // after any change: search right away, or wait for boxes
+  function begin() {
+    halt(); clearResults(); drawPick();
+    if (!pics.length) return say("The animation will appear here.");
+    if (scope === "boxes") return say("");
+    search();
   }
   function search() {
-    reset();
-    var A = pics[0] || pics[1], B = pics[0] && pics[1];
-    if (!A) { say("The animation will appear here."); return; }
+    halt(); clearResults(); if (!pics.length) return;
     app.classList.add("is-busy"); say("Searching…");
-    var data = function (p) { return p.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, p.w, p.h); };
-    var src = "var E = (" + OverlapEngine.toString() + ")();\nonmessage = function (e) { try { postMessage({ done: E.find(e.data.a, e.data.b, function (t) { postMessage({ say: t }); }, { panels: e.data.panels }) }); } catch (x) { postMessage({ fail: String(x) }); } };";
-    var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
-    worker = new Worker(url);
+    var src = "var E = (" + OverlapEngine.toString() + ")();\nonmessage = function (e) { try { postMessage({ done: E.run(e.data, function (t, m) { postMessage(m ? { some: m } : { say: t }); }) }); } catch (x) { postMessage({ fail: String(x) }); } };";
+    var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" })), oops = "Something went wrong while comparing the images. Smaller images may work.";
+    worker = new Worker(url); drawPick(); $(".io-stop").hidden = pics.length < 3;
     worker.onmessage = function (e) {
-      if (e.data.say) return say(e.data.say + "…");
-      worker.terminate(); worker = null; URL.revokeObjectURL(url); app.classList.remove("is-busy");
-      if (e.data.fail) return say("Something went wrong while comparing the images. A smaller image may work.", true);
-      found = e.data.done.matches; cur = 0;
-      // the engine puts pixel centers at whole numbers, the canvas at halves
-      found.forEach(function (m) { var T = m.T; T[2] += 0.5 - 0.5 * (T[0] + T[1]); T[5] += 0.5 - 0.5 * (T[3] + T[4]); });
-      if (!found.length) return say(B ? "No overlap found between these two images." : "No repeated pieces found in this image.");
-      say(""); app.classList.add("has-match"); show(0);
-      if (matchMedia("(max-width: 860px)").matches) $(".as-output").scrollIntoView({ behavior: still ? "auto" : "smooth" });
+      if (e.data.some) { partial = e.data.some; return; }
+      if (e.data.say) return say(e.data.say + "…" + (partial.length ? " " + partial.length + (partial.length > 1 ? " matches" : " match") + " so far." : ""));
+      URL.revokeObjectURL(url); halt(); drawPick();
+      if (e.data.fail) return say(oops, true);
+      finish(e.data.done.matches);
     };
-    worker.onerror = function () { app.classList.remove("is-busy"); say("Something went wrong while comparing the images. A smaller image may work.", true); };
-    worker.postMessage({ a: data(A), b: B ? data(pics[1]) : null, panels: opt.panels });
+    worker.onerror = function () { halt(); drawPick(); say(oops, true); };
+    var data = pics.map(pixels);
+    worker.postMessage({ mode: tab, pics: data, panels: opt.panels, boxes: scope === "boxes" ? boxes : [], pages: pics.map(function (p) { return p.page || null; }) }, data.map(function (d) { return d.data.buffer; }));
+  }
+  function finish(list) {
+    found = list; cur = 0;
+    if (!found.length) return say(tab === "splices" ? "No straight seams found." : scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.");
+    say(""); app.classList.add("has-match"); show(0);
+    if (scope === "boxes" || matchMedia("(max-width: 860px)").matches) $(".io-result").scrollIntoView({ behavior: still ? "auto" : "smooth" });
   }
 
   /* ---------- results ---------- */
@@ -114,17 +202,24 @@
     if (h.stretch >= 1.02) p.push("stretched " + h.stretch.toFixed(2) + "× in one direction");
     if (Math.abs(h.scale - 1) >= 0.02) p.push("resized to " + Math.round(h.scale * 100) + "%");
     var t = p.length > 1 ? p.slice(0, -1).join(", ") + (p.length > 2 ? "," : "") + " and " + p[p.length - 1] : p[0];
-    return "The magenta piece matches the cyan piece" + (t ? " after being " + t + "." : " with no flip, rotation, or stretch.");
+    var where = m.a === m.b ? (pics.length > 1 ? " Both are in " + pics[m.a].name + "." : "") : " Cyan is in " + pics[m.a].name + " and magenta is in " + pics[m.b].name + ".";
+    return "The magenta piece matches the cyan piece" + (t ? " after being " + t + "." : " with no flip, rotation, or stretch.") + where;
   }
   function show(i) {
     cur = i;
-    var m = found[i], h = m.how, b = m.box, two = !!(pics[0] && pics[1]);
-    var tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Size of match", Math.round(b[2] - b[0]) + " × " + Math.round(b[3] - b[1]) + " px"], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Stretched", h.stretch < 1.02 ? "No" : h.stretch.toFixed(2) + "×"]];
+    var m = found[i], seam = tab === "splices", tiles, text, b = m.box, h = m.how;
+    if (seam) {
+      tiles = [["Seam", m.turned ? "Horizontal" : "Vertical"], ["Length", Math.round(m.to - m.from) + " px"], ["Share of panel", Math.round(100 * Math.min(1, m.full)) + "%"]];
+      text = "The arrow follows a straight " + (m.turned ? "horizontal" : "vertical") + " line where the pixels on either side don't continue into each other" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ".";
+    } else {
+      tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Size of match", Math.round(b[2] - b[0]) + " × " + Math.round(b[3] - b[1])], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Stretched", h.stretch < 1.02 ? "No" : h.stretch.toFixed(2) + "×"]];
+      text = sentence(m);
+    }
     $(".as-stats").innerHTML = tiles.map(function (t, k) { return '<div class="as-stat"><div class="as-key">' + t[0] + '</div><div class="as-stat-val' + (k ? "" : " as-lead") + '">' + t[1] + "</div></div>"; }).join("");
-    $(".io-say").textContent = sentence(m); canvas.setAttribute("aria-label", "Animation. " + sentence(m));
+    $(".io-say").textContent = text; canvas.setAttribute("aria-label", "Animation. " + text);
     $(".io-list").hidden = found.length < 2;
-    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">Match " + (k + 1) + "</label>"; }).join("");
-    $(".io-whole").hidden = !two;
+    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (seam ? "Seam " : "Match ") + (k + 1) + "</label>"; }).join("");
+    $(".io-whole").hidden = seam || m.a === m.b;
     build();
   }
 
@@ -142,8 +237,9 @@
     var c = Math.cos(th), n = Math.sin(th);
     return { th: th, a: s * Math.hypot(M[0], M[3]), b: c * M[1] + n * M[4], d: -n * M[1] + c * M[4] };
   }
-  function build() {
-    var m = found[cur], two = !!(pics[0] && pics[1]), A = pics[0] || pics[1], B = two ? pics[1] : A, whole = two && opt.whole;
+  function build() { if (tab === "splices") buildSeam(); else buildCopy(); }
+  function buildCopy() {
+    var m = found[cur], two = m.a !== m.b, A = pics[m.a], B = pics[m.b], whole = two && opt.whole;
     var S = { A: A, B: B, m: m, two: two, whole: whole }, pad = Math.max(6, 0.1 * Math.max(m.box[2] - m.box[0], m.box[3] - m.box[1]));
     S.boxA = corners(m.box); S.boxB = S.boxA.map(function (p) { return pt(m.T, p); });
     S.cut = whole ? corners([0, 0, B.w, B.h]) : corners(grow(m.box, pad)).map(function (p) { return pt(m.T, p); });
@@ -185,12 +281,67 @@
     S.steps = opt.mode === "subtract"
       ? [[1100, a0, a0], [500, a0, { move: 0, neg: 1, alpha: 1, mark: 1, on: 1 }], [1700, { move: 0, neg: 1, alpha: 1, mark: 1, on: 1 }, flat], [2400, flat, flat], [900, flat, a0]]
       : [[1100, a0, a0], [1700, a0, top], [600, top, top], [600, base, base], [600, top, top], [600, base, base], [600, top, top], [600, base, base], [600, top, top], [900, top, a0]];
+    S.rest = opt.mode === "subtract" ? 4000 : 3000;
+    start(S);
+  }
+  function start(S) {
     S.total = S.steps.reduce(function (s, q) { return s + q[0]; }, 0);
     scene = S;
-    canvas.width = 1280; canvas.height = Math.round(1280 / ar);
-    clock = still ? stillAt() : 0; if (still) { stop(); draw(ctx, canvas.width, canvas.height, clock); label(); } else play();
+    canvas.width = 1280; canvas.height = Math.round(1280 / S.ar);
+    clock = still ? S.rest : 0;
+    if (still) { stop(); draw(ctx, canvas.width, canvas.height, clock); label(); } else play();
   }
-  function stillAt() { return opt.mode === "subtract" ? 4000 : 3000; }
+
+  /* ---------- the scene for a seam: zoom in, raise the contrast, glide an arrow along it ---------- */
+  function buildSeam() {
+    var m = found[cur], A = pics[m.pic], S = { seam: m, A: A }, len = m.to - m.from, mid = (m.from + m.to) / 2;
+    S.all = [0, 0, A.w, A.h];
+    var ar = A.w / A.h;
+    if (ar < 1) S.all = grow(S.all, (A.h - A.w) / 2, 0); else if (ar > 2.4) S.all = grow(S.all, 0, (A.w / 2.4 - A.h) / 2);
+    S.ar = ar = (S.all[2] - S.all[0]) / (S.all[3] - S.all[1]);
+    var along = Math.max(60, len * 1.35), w = m.turned ? along : along * ar, h = m.turned ? along / ar : along, cx = m.turned ? mid : m.at, cy = m.turned ? m.at : mid;
+    if (w > S.all[2] - S.all[0]) { w = S.all[2] - S.all[0]; h = S.all[3] - S.all[1]; }
+    S.near = opt.zoom ? [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2] : S.all;
+    // contrast window: the middle tones right beside the seam
+    var g = A.c.getContext("2d", { willReadFrequently: true }), r = 26, b = m.turned ? [m.from, m.at - r, len, 2 * r] : [m.at - r, m.from, 2 * r, len];
+    b[0] = Math.max(0, b[0]); b[1] = Math.max(0, b[1]); b[2] = Math.min(b[2], A.w - b[0]); b[3] = Math.min(b[3], A.h - b[1]);
+    var d = g.getImageData(b[0], b[1], Math.max(1, b[2]), Math.max(1, b[3])).data, v = [], i;
+    for (i = 0; i < d.length; i += 4) v.push((d[i] + d[i + 1] + d[i + 2]) / 3);
+    v.sort(function (p, q) { return p - q; });
+    var lo = v[Math.floor(v.length * 0.15)], hi = v[Math.floor(v.length * 0.85)], c = (lo + hi) / 2, half = Math.max(9, (hi - lo) * 0.9), k = 127 / half;
+    var x0 = Math.max(0, Math.floor(S.near[0])), y0 = Math.max(0, Math.floor(S.near[1])), x1 = Math.min(A.w, Math.ceil(S.near[2])), y1 = Math.min(A.h, Math.ceil(S.near[3]));
+    var im = g.getImageData(x0, y0, x1 - x0, y1 - y0);
+    for (i = 0; i < im.data.length; i++) if ((i & 3) !== 3) im.data[i] = 128 + (im.data[i] - c) * k;
+    S.hot = newCanvas(x1 - x0, y1 - y0); S.hot.getContext("2d").putImageData(im, 0, 0); S.hotAt = [x0, y0];
+    // the arrow comes from the roomier side
+    S.side = (m.turned ? cy - m.box[1] < m.box[3] - cy : cx - m.box[0] < m.box[2] - cx) ? 1 : -1;
+    var B = opt.boost ? 1 : 0, far = { move: 0, hot: 0, arrow: 0, go: 0 }, a = { move: 1, hot: 0, arrow: 0, go: 0 }, z = { move: 1, hot: B, arrow: 1, go: 0 }, e = { move: 1, hot: B, arrow: 1, go: 1 };
+    S.steps = [[900, far, far], [1300, far, a], [700, a, z], [3000, z, e], [2600, e, z], [600, z, a], [900, a, far]];
+    S.rest = 4200;
+    start(S);
+  }
+  function drawSeam(g, W, H, t) {
+    var S = scene, m = S.seam, s = stateAt(t), z = [0, 1, 2, 3].map(function (i) { return S.all[i] + (S.near[i] - S.all[i]) * s.move; }), k = W / (z[2] - z[0]);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+    g.fillStyle = document.body.classList.contains("quarto-dark") ? "#363636" : "#ffffff"; g.fillRect(0, 0, W, H);
+    g.setTransform(k, 0, 0, k, -z[0] * k, -z[1] * k); g.imageSmoothingQuality = "high"; g.imageSmoothingEnabled = k < 3;
+    g.drawImage(S.A.c, 0, 0);
+    if (s.hot > 0) { g.globalAlpha = s.hot; g.drawImage(S.hot, S.hotAt[0], S.hotAt[1]); g.globalAlpha = 1; }
+    g.imageSmoothingEnabled = true;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.lineCap = "round"; g.lineJoin = "round";
+    function to(u, v) { var x = m.turned ? u : m.at + v, y = m.turned ? m.at + v : u; return [(x - z[0]) * k, (y - z[1]) * k]; }
+    function stroke(ps, col, w) { [["#111", w * 1.9], [col, w]].forEach(function (q) { g.beginPath(); ps.forEach(function (p, i) { g[i ? "lineTo" : "moveTo"](p[0], p[1]); }); g.strokeStyle = q[0]; g.lineWidth = q[1]; g.stroke(); }); }
+    // ticks just past both ends, so the seam itself stays uncovered
+    var u = W / 60 / k, w = W / 330;
+    stroke([to(m.from - 0.4 * u, 0), to(m.from - 1.4 * u, 0)], "#03e5ff", w); stroke([to(m.to + 0.4 * u, 0), to(m.to + 1.4 * u, 0)], "#03e5ff", w);
+    if (s.arrow > 0) {
+      var at = m.from + (m.to - m.from) * (0.06 + 0.88 * s.go), tip = to(at, S.side * u * 0.45), dir = m.turned ? [0, S.side] : [S.side, 0], n = [dir[1], dir[0]], L = W / 13, hd = W / 48;
+      g.globalAlpha = s.arrow;
+      var tail = [tip[0] + dir[0] * L, tip[1] + dir[1] * L], q = function (o) { return [tip[0] + dir[0] * hd + n[0] * hd * 0.62 * o, tip[1] + dir[1] * hd + n[1] * hd * 0.62 * o]; };
+      stroke([tail, tip], "#e262e2", W / 200); stroke([q(1), tip, q(-1)], "#e262e2", W / 200);
+      g.globalAlpha = 1;
+    }
+  }
   function stateAt(t) {
     t = ((t % scene.total) + scene.total) % scene.total;
     for (var i = 0; i < scene.steps.length; i++) {
@@ -205,6 +356,7 @@
   }
   function path(g, ps) { g.beginPath(); ps.forEach(function (p, i) { g[i ? "lineTo" : "moveTo"](p[0], p[1]); }); g.closePath(); }
   function draw(g, W, H, t) {
+    if (scene.seam) return drawSeam(g, W, H, t);
     var S = scene, s = stateAt(t), v = s.move, z = [0, 1, 2, 3].map(function (i) { return S.all[i] + (S.near[i] - S.all[i]) * v; }), k = W / (z[2] - z[0]);
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
     g.fillStyle = document.body.classList.contains("quarto-dark") ? "#363636" : "#ffffff"; g.fillRect(0, 0, W, H);
@@ -266,38 +418,43 @@
       b.textContent = "Making GIF " + Math.round(100 * i / list.length) + "%";
       if (i < list.length) return setTimeout(next, 0);
       var a = document.createElement("a"), url = URL.createObjectURL(new Blob([gif.end()], { type: "image/gif" }));
-      a.href = url; a.download = "image-overlap-" + opt.mode + (found.length > 1 ? "-" + (cur + 1) : "") + ".gif"; document.body.appendChild(a); a.click(); a.remove();
+      a.href = url; a.download = "image-" + (scene.seam ? "seam" : "overlap-" + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : "") + ".gif"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
       b.disabled = false; b.textContent = "Download GIF"; if (was) play();
     })();
   }
 
   /* ---------- events ---------- */
-  app.querySelectorAll(".io-slot").forEach(function (el, i) {
-    el.querySelector("input").addEventListener("change", function () { take(this.files, i); this.value = ""; });
-    ["dragenter", "dragover"].forEach(function (n) { el.addEventListener(n, function (e) { e.preventDefault(); el.classList.add("is-over"); }); });
-    ["dragleave", "drop"].forEach(function (n) { el.addEventListener(n, function (e) { e.preventDefault(); el.classList.remove("is-over"); }); });
-    el.addEventListener("drop", function (e) { take(e.dataTransfer.files, i); });
-    el.parentNode.querySelector(".io-clear").addEventListener("click", function () { pics[i] = null; slots(); search(); });
-  });
-  // a file dropped beside a box should not replace the page
+  function setTab(t) { tab = t; app.dataset.tab = t; app.querySelectorAll(".as-tab").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"); }); }
+  function setScope(v) { scope = v; app.querySelectorAll("[name=io-scope]").forEach(function (r) { r.checked = r.value === v; }); }
+  app.querySelectorAll(".as-tab").forEach(function (b) { b.addEventListener("click", function () { if (tab === b.dataset.tab || loading) return; setTab(b.dataset.tab); begin(); }); });
+  var slot = $(".io-slot");
+  slot.querySelector("input").addEventListener("change", function () { take(Array.prototype.slice.call(this.files)); this.value = ""; });
+  ["dragenter", "dragover"].forEach(function (n) { slot.addEventListener(n, function (e) { e.preventDefault(); slot.classList.add("is-over"); }); });
+  ["dragleave", "drop"].forEach(function (n) { slot.addEventListener(n, function (e) { e.preventDefault(); slot.classList.remove("is-over"); }); });
+  slot.addEventListener("drop", function (e) { take(Array.prototype.slice.call(e.dataTransfer.files)); });
+  // a file dropped beside the box should not replace the page
   ["dragover", "drop"].forEach(function (n) { window.addEventListener(n, function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0) e.preventDefault(); }); });
-  document.addEventListener("paste", function (e) { if (e.clipboardData && e.clipboardData.files.length) take(e.clipboardData.files, pics[0] ? 1 : 0); });
-  $(".io-ex1").addEventListener("click", function () { example(false); });
-  $(".io-ex2").addEventListener("click", function () { example(true); });
+  document.addEventListener("paste", function (e) { if (e.clipboardData && e.clipboardData.files.length) take(Array.prototype.slice.call(e.clipboardData.files)); });
+  app.querySelectorAll("[data-ex]").forEach(function (b) { b.addEventListener("click", function () { example(+b.dataset.ex); }); });
+  $(".io-all").addEventListener("click", function () { if (loading) return; pics = []; boxes = []; look = 0; thumbs(); begin(); });
+  $(".io-go").addEventListener("click", search);
+  $(".io-unbox").addEventListener("click", function () { boxes = []; begin(); });
+  $(".io-stop").addEventListener("click", function () { var p = partial; halt(); drawPick(); if (p.length) finish(p); else say("Stopped. No matches yet."); });
   $(".io-play").addEventListener("click", function () { if (playing) stop(); else play(); });
   $(".io-time").addEventListener("input", function () { if (!scene) return; var v = +this.value; stop(); clock = v / 1000 * scene.total * 0.9999; draw(ctx, canvas.width, canvas.height, clock); });
   $(".io-gif").addEventListener("click", saveGif);
   app.addEventListener("change", function (e) {
     var t = e.target;
     if (t.name === "io-m") return show(+t.value);
+    if (t.name === "io-scope") { scope = t.value; thumbs(); if (!loading) begin(); return; }
     if (t.name === "io-mode") opt.mode = t.value;
     else if (t.name === "io-what") opt.whole = t.value === "whole";
     else if (t.dataset.opt) { opt[t.dataset.opt] = t.checked; t.nextElementSibling.textContent = t.checked ? "On" : "Off"; }
     else return;
-    if (t.dataset.opt === "panels") return search();
+    if (t.dataset.opt === "panels") { if (!loading) begin(); return; }
     if (scene) build();
   });
   new MutationObserver(function () { if (scene && !playing) draw(ctx, canvas.width, canvas.height, clock); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  slots(); say("The animation will appear here.");
+  setTab("copies"); thumbs(); say("The animation will appear here.");
 })();

@@ -58,14 +58,14 @@ function OverlapEngine() {
      In a journal figure, everything on the white page that is not reachable from the
      edge is a panel, a letter, or a plot. Panels are the large solid ones.
      Returns a mask (1 = search here), or null when the whole image is one picture. */
-  function panels(g) {
+  function panels(g, any) {
     var w = g.w, h = g.h, n = w * h, bg = new Uint8Array(n), q = new Int32Array(n), a = 0, b = 0, i, x, y, WH = 244;
     function push(j) { if (!bg[j] && g.d[j] >= WH) { bg[j] = 1; q[b++] = j; } }
     for (x = 0; x < w; x++) { push(x); push(n - 1 - x); }
     for (y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
     if (b < 0.25 * (w + h)) return null;
     while (a < b) { i = q[a++]; x = i % w; if (x) push(i - 1); if (x < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < n - w) push(i + w); }
-    var seen = new Uint8Array(n), mask = new Uint8Array(n), kept = 0, least = Math.max(16, Math.min(w, h) * 0.02);
+    var seen = new Uint8Array(n), mask = new Uint8Array(n), kept = 0, boxes = [], least = Math.max(16, Math.min(w, h) * 0.02);
     for (var s = 0; s < n; s++) {
       if (bg[s] || seen[s]) continue;
       a = 0; b = 0; q[b++] = s; seen[s] = 1;
@@ -80,10 +80,20 @@ function OverlapEngine() {
       }
       var bw = x1 - x0 + 1, bh = y1 - y0 + 1;
       if (Math.min(bw, bh) < least || Math.max(bw, bh) < 3 * least || b < 0.55 * bw * bh) continue;
+      // solid bars (one flat shade) and small legends (mostly white) are not pictures
+      var hist = new Float64Array(34), top = 0, white = 0, core = 0, e = 4, eh = 4 * w;
+      for (i = 0; i < b; i++) {
+        var c = q[i], v = g.d[c]; if (v > 251) white++;
+        if (c % w < e || c % w >= w - e || c < eh || c >= n - eh || bg[c - e] || bg[c + e] || bg[c - eh] || bg[c + eh]) continue;   // blurred rim
+        core++; hist[1 + Math.min(31, v >> 3)]++;
+      }
+      for (i = 1; i < 33; i++) top = Math.max(top, hist[i - 1] + hist[i] + hist[i + 1]);
+      if (top > 0.975 * core || (white > 0.45 * b && Math.min(bw, bh) < 0.09 * Math.min(w, h))) continue;
       for (i = 0; i < b; i++) mask[q[i]] = 1;
-      kept += b;
+      kept += b; boxes.push([x0, y0, x1 + 1, y1 + 1]);
     }
-    return kept > 0.02 * n ? mask : null;
+    mask.boxes = boxes; mask.kept = kept / n;
+    return any || kept > 0.02 * n ? mask : null;
   }
 
   /* ---------- SIFT ---------- */
@@ -520,12 +530,6 @@ function OverlapEngine() {
   }
 
   /* ---------- the search ---------- */
-  function collect(A, B, single, view, ms, say) {
-    say("Looking for copies" + view);
-    match(A, B, single, false, ms);
-    say("Looking for flipped copies" + view);
-    match(A, mirror(B), single, true, ms);
-  }
   function squash(g, ax, f) {       // features of B compressed along one axis, in B's own coordinates
     var pre = blur(g, 0.5 / f), w = ax ? g.w : Math.round(g.w * f), h = ax ? Math.round(g.h * f) : g.h;
     return { img: resize(pre, w, h), fx: g.w / w, fy: g.h / h };
@@ -598,39 +602,284 @@ function OverlapEngine() {
     return { T: T, box: R.box, area: R.area, r: R.r, gain: R.gain, bias: R.bias, points: inside.length, how: describe(T), agree: R.agree, one: R.one, two: R.two };
   }
 
-  function find(imgA, imgB, say, opt) {
-    say = say || function () {}; opt = opt || {};
-    var single = !imgB, A = toGray(imgA), B = single ? A : toGray(imgB), cap = 5000;
-    say("Finding features");
-    if (opt.panels !== false) { A.mask = panels(A); if (!single) B.mask = panels(B); }
-    var FA = sift(A, cap, A.mask), FB = single ? FA : sift(B, cap, B.mask), found = [], ms = [];
-    collect(FA, FB, single, "", ms, say);
-    say("Checking the pixels");
-    accept(ms, A, B, single, found, 5);
-    if (!found.length) {
-      // strongly stretched copies: compare with squashed versions of the image
-      var more = ms.slice();
-      more.forEach(function (m) { m.dead = false; });
-      [[0, 0.6], [1, 0.6]].forEach(function (q) {
-        var s = squash(B, q[0], q[1]), part = [], sm = null;
-        if (B.mask) { sm = new Uint8Array(s.img.w * s.img.h); for (var y = 0; y < s.img.h; y++) for (var x = 0; x < s.img.w; x++) sm[y * s.img.w + x] = B.mask[Math.min(B.h - 1, y * s.fy | 0) * B.w + Math.min(B.w - 1, x * s.fx | 0)]; }
-        var F = sift(s.img, 2500, sm);
-        collect(FA, F, false, " that were stretched", part, say);
-        part.forEach(function (m) {     // squashed coordinates -> B
-          var T = m.T; m.bx = (m.bx + 0.5) * s.fx - 0.5; m.by = (m.by + 0.5) * s.fy - 0.5;
-          m.T = [T[0] * s.fx, T[1] * s.fx, 0, T[3] * s.fy, T[4] * s.fy, 0];
-          m.T[2] = m.bx - m.T[0] * m.ax - m.T[1] * m.ay; m.T[5] = m.by - m.T[3] * m.ax - m.T[4] * m.ay;
-          if (!single || Math.hypot(m.bx - m.ax, m.by - m.ay) > 16) more.push(m);
-        });
-      });
-      say("Checking the pixels");
-      accept(more, A, B, single, found, 5);
+  /* ---------- splices: straight seams where two pieces were joined ----------
+     At a seam, neighboring pixels jump more than they do anywhere nearby, in row after
+     row, along one straight line. Drawn lines and panel edges jump too, but one side of
+     them (or the line itself) is a single flat color, and that is how they are told apart. */
+  function splices(g, boxes) {
+    var mask = panels(g), list = mask ? mask.boxes : [[0, 0, g.w, g.h]], out = [];
+    if (boxes && boxes.length) {          // boxed areas, cut to the panels they touch
+      var cut = [];
+      boxes.forEach(function (b) { list.forEach(function (p) {
+        var c = [Math.max(b[0], p[0]) | 0, Math.max(b[1], p[1]) | 0, Math.min(b[2], p[2]) | 0, Math.min(b[3], p[3]) | 0];
+        if (c[2] - c[0] > 30 && c[3] - c[1] > 14) cut.push(c.concat([p]));
+      }); });
+      list = cut;
     }
-    found.sort(function (p, q) { return q.area - p.area; });
-    found = found.slice(0, 12);
-    return { matches: found, features: [FA.n, FB.n], masked: !!(A.mask || B.mask) };
+    list.forEach(function (b) {
+      if (b[2] - b[0] < 30 || b[3] - b[1] < 14) return;
+      var pale = 0, all = 0;             // mostly blank paper: a plot, not a photo
+      for (var y = b[1]; y < b[3]; y += 3) for (var x = b[0]; x < b[2]; x += 3) { all++; if (g.d[y * g.w + x] > 240) pale++; }
+      if (pale > 0.72 * all) return;
+      [0, 1].forEach(function (turned) { [0, 1, 2].forEach(function (soft) { seams(g, b, turned, soft, out); }); });
+    });
+    out.sort(function (p, q) { return q.score - p.score; });
+    // one seam can show up at both scales or in neighboring columns
+    var keep = [];
+    out.forEach(function (s) {
+      if (!keep.some(function (k) { return k.turned === s.turned && Math.abs(k.at - s.at) < 6 && Math.min(k.to, s.to) - Math.max(k.from, s.from) > 0.2 * Math.min(k.to - k.from, s.to - s.from); })) keep.push(s);
+    });
+    return keep;
+  }
+  function seams(g, b, turned, h, out) {
+    var W = turned ? b[3] - b[1] : b[2] - b[0], H = turned ? b[2] - b[0] : b[3] - b[1], x, y, k;
+    if (W < 40 || H < 14) return;
+    var I = new Float32Array(W * H);
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) I[y * W + x] = turned ? g.d[(b[1] + x) * g.w + b[0] + y] : g.d[(b[1] + y) * g.w + b[0] + x];
+    var m = Math.max(8, Math.min(24, Math.round(0.03 * W))), U = new Float32Array(W * H), V = new Float32Array(W * H), E = new Float32Array(W), D = new Float32Array(W), P = new Float64Array(W + 1), R = 18;
+    // h = 0, 1: one pixel against the next. h = 2: averages of four pixels, for grainy images
+    var wide = h === 2, near = wide ? 9 : 3 + 2 * h, Q = new Float64Array(W + 1); if (wide) h = 0;
+    for (y = 0; y < H; y++) {
+      var o = y * W; E.fill(0);
+      if (wide) {
+        for (x = 0; x < W; x++) Q[x + 1] = Q[x] + I[o + x];
+        for (x = 8; x < W - 8; x++) E[x] = Math.abs(D[x] = (Q[x + 4] - 2 * Q[x] + Q[x - 4]) / 4 - (Q[x] - 2 * Q[x - 4] + Q[x - 8] + Q[x + 8] - 2 * Q[x + 4] + Q[x]) / 8);
+      } else
+      for (x = 2 + 3 * h; x < W - 1 - 3 * h; x++)
+        E[x] = Math.abs(D[x] = I[o + x + h] - I[o + x - 1 - h] - (I[o + x - 1 - h] - I[o + x - 2 - 3 * h] + I[o + x + 1 + 3 * h] - I[o + x + h]) / 2);
+      for (x = 0; x < W; x++) P[x + 1] = P[x] + E[x];
+      for (x = m; x < W - m; x++) {
+        var l0 = Math.max(0, x - R), l1 = Math.max(0, x - near), r0 = Math.min(W, x + near + 1), r1 = Math.min(W, x + R + 1);
+        var base = (P[l1] - P[l0] + P[r1] - P[r0]) / Math.max(1, l1 - l0 + r1 - r0);
+        U[o + x] = Math.max(-0.8, Math.min(1.5, E[x] / (base + 0.8) - 1.6)); V[o + x] = Math.max(-2, Math.min(2, D[x] / (base + 0.8)));
+      }
+    }
+    // three readings: big jumps of any kind, then steps that go the same way in every row
+    (wide ? [1, -1] : [0, 1, -1]).forEach(function (sign) {
+    // best run of rows in every column
+    var S = new Float32Array(W), A = new Int32Array(W), Z = new Int32Array(W), ref = [];
+    for (x = m; x < W - m; x++) {
+      var c = 0, st = 0;
+      for (y = 0; y < H; y++) { if (c <= 0) { c = 0; st = y; } c += sign ? Math.max(-1.6, sign * V[y * W + x] - 0.8) : U[y * W + x]; if (c > S[x]) { S[x] = c; A[x] = st; Z[x] = y + 1; } }
+      ref.push(S[x]);
+    }
+    ref.sort(function (p, q) { return p - q; });
+    var med = ref[ref.length >> 1], hi = ref[Math.floor(ref.length * 0.9)], least = Math.max(14, 0.22 * H);
+    for (x = m; x < W - m; x++) {
+      var len = Z[x] - A[x], s = S[x];
+      if (len < least || s < 36 || (len < 60 && len < 0.85 * H) || s < 0.33 * len || s < 3 * hi || s < med + 9) continue;
+      for (k = -3; k <= 3; k++) if (S[x + k] > s || (k < 0 && S[x + k] === s)) break;
+      if (k <= 3) continue;
+      // JPEG blocks: a seam must beat its neighbors on the same 8-pixel grid
+      var grid = 0, gn = 0; for (k = -4; k <= 4; k++) if (k && x + 8 * k >= m && x + 8 * k < W - m) { grid += S[x + 8 * k]; gn++; }
+      if (gn && s < 2.5 * grid / gn) continue;
+      if (sign && !cliff(I, W, x, h, A[x], Z[x])) continue;
+      if (border(I, W, H, x, A[x], Z[x])) continue;
+      var at = (turned ? b[1] : b[0]) + x, off = turned ? b[0] : b[1];
+      out.push({ turned: turned, at: at, from: off + A[x], to: off + Z[x], score: s, strength: s / len, box: b.slice(0, 4), full: len / H });
+    }
+    });
+  }
+  // a true step: all of the change happens at the line, with level ground on both sides
+  // (the edge of a band ramps up over several pixels; a scan line comes back down)
+  function cliff(I, W, x, h, y0, y1) {
+    var m = [], k, y, n = y1 - y0;
+    for (k = -9 - h; k <= 8 + h; k++) { var s = 0, X = Math.min(W - 1, Math.max(0, x + k)); for (y = y0; y < y1; y++) s += I[y * W + X]; m.push(s / n); }
+    var c = 9 + h, a = m[c - 1 - h], b = m[c + h], step = b - a, L = 0, R = 0, wob = 0;
+    for (k = 1; k <= 7; k++) { L += m[c - 1 - h - k] / 7; R += m[c + h + k] / 7; }
+    for (k = 1; k <= 7; k++) wob = Math.max(wob, Math.abs(m[c - 1 - h - k] - L), Math.abs(m[c + h + k] - R));
+    var all = R - L;
+    return all * step > 0 && step / all > 0.65 && step / all < 1.4 && wob < 0.4 * Math.abs(step);
+  }
+  // a drawn line, a frame, or the edge of a flat area?
+  function border(I, W, H, x, y0, y1) {
+    var n = y1 - y0, k, y, dark = new Int32Array(16), light = new Int32Array(16), flatL = 0, flatR = 0, pale = 0;
+    for (y = y0; y < y1; y++) {
+      var o = y * W, L = 0, R = 0;
+      for (k = 0; k < 4; k++) { L += I[o + Math.max(0, x - 9 - k)] / 4; R += I[o + Math.min(W - 1, x + 8 + k)] / 4; }
+      var lo = Math.min(L, R), hi = Math.max(L, R);
+      for (k = -8; k < 8; k++) { var v = I[o + Math.min(W - 1, Math.max(0, x + k))]; if (v < lo - 7) dark[k + 8]++; else if (v > hi + 7) light[k + 8]++; }
+    }
+    for (k = 0; k < 16; k++) if (Math.max(dark[k], light[k]) > 0.55 * n) return true;
+    // spread along the seam, in the columns beside it
+    function flat(a, z) {
+      var c = 0;
+      for (var q = a; q < z; q++) {
+        var s = 0, ss = 0, X = Math.min(W - 1, Math.max(0, x + q));
+        for (y = y0; y < y1; y++) { var v = I[y * W + X]; s += v; ss += v * v; }
+        var sd = Math.sqrt(Math.max(0, ss / n - s * s / n / n));
+        if (sd < 1.3 || (s / n > 238 && sd < 8) || s / n < 4) c++;
+      }
+      return c >= (z - a) * 0.6;
+    }
+    return flat(-10, -2) || flat(2, 10) || flat(-5, -2) || flat(2, 5);
   }
 
-  return { find: find, invert: invert, describe: describe, mapBox: mapBox, panels: panels, toGray: toGray };
+  /* ---------- one boxed area against an image, by direct comparison ----------
+     Blots have too little texture for keypoints. Here the boxed piece itself is slid
+     over the other image in every quarter turn, flipped or not, at three sizes. */
+  function hunt(A, box, B, self, found) {
+    var bw = box[2] - box[0], bh = box[3] - box[1], cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+    if (bw < 10 || bh < 10) return;
+    var f = Math.min(1, Math.max(12 / Math.min(bw, bh), 640 / Math.max(B.w, B.h) * 0.8)); if (B.w * B.h * f * f > 450000) f = Math.sqrt(450000 / B.w / B.h);
+    var a = soft(A, 0.55 / f), b = f < 1 ? resize(soft(B, 0.55 / f), Math.round(B.w * f), Math.round(B.h * f)) : B, fx = b.w / B.w, fy = b.h / B.h;
+    // sample points across the piece
+    var nx = Math.max(4, Math.min(22, Math.round(Math.sqrt(150 * bw / bh)))), ny = Math.max(4, Math.min(22, Math.round(150 / nx))), P = [], i, j;
+    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { var u = (i + 0.5) / nx - 0.5, v = (j + 0.5) / ny - 0.5; P.push([u * bw, v * bh, sample(a, Math.min(A.w - 1.01, cx + u * bw), Math.min(A.h - 1.01, cy + v * bh))]); }
+    var n = P.length, ma = 0, va = 0; P.forEach(function (p) { ma += p[2] / n; }); P.forEach(function (p) { p[2] -= ma; va += p[2] * p[2]; });
+    if (va / n < 2) return;
+    var peaks = [], off = new Int32Array(n), val = new Float32Array(n);
+    [1, 0.8, 1.25].forEach(function (z) { for (var q = 0; q < 8; q++) {
+      var t = (q & 3) * Math.PI / 2, c = Math.round(Math.cos(t)) * z, s = Math.round(Math.sin(t)) * z, m = q > 3 ? -1 : 1, M = [c * m, -s, 0, s * m, c, 0];
+      var hw = 0, hh = 0;
+      P.forEach(function (p, k) { var X = Math.round((M[0] * p[0] + M[1] * p[1]) * fx), Y = Math.round((M[3] * p[0] + M[4] * p[1]) * fy); hw = Math.max(hw, Math.abs(X)); hh = Math.max(hh, Math.abs(Y)); off[k] = Y * b.w + X; val[k] = p[2]; });
+      var w = b.w, d = b.d, map = new Float32Array(w * b.h);
+      for (var y = hh; y < b.h - hh; y++) for (var x = hw; x < w - hw; x++) {
+        var at = y * w + x, sb = 0, ss = 0, ab = 0;
+        if (B.mask && !B.mask[Math.min(B.h - 1, y / fy | 0) * B.w + Math.min(B.w - 1, x / fx | 0)]) continue;
+        for (var k = 0; k < n; k++) { var e = d[at + off[k]]; sb += e; ss += e * e; ab += e * val[k]; }
+        var vb = ss - sb * sb / n;
+        if (vb > n && ab > 0) map[at] = ab / Math.sqrt(vb * va);
+      }
+      for (y = Math.max(1, hh); y < b.h - Math.max(1, hh); y++) for (x = Math.max(1, hw); x < w - Math.max(1, hw); x++) {
+        var o = y * w + x, h = map[o];
+        if (h < 0.7 || h < map[o - 1] || h <= map[o + 1] || h < map[o - w] || h <= map[o + w]) continue;
+        var X0 = x / fx, Y0 = y / fy;
+        if (self && Math.abs(X0 - cx) < 0.4 * bw && Math.abs(Y0 - cy) < 0.4 * bh) continue;
+        peaks.push({ v: h, T: [M[0], M[1], X0 - M[0] * cx - M[1] * cy, M[3], M[4], Y0 - M[3] * cx - M[4] * cy] });
+      }
+    } });
+    peaks.sort(function (p, q) { return q.v - p.v; });
+    var pts = [], step = Math.max(1, Math.floor(Math.sqrt(bw * bh / 6000))), tried = 0, got = [];
+    for (j = Math.ceil(box[1]); j < box[3]; j += step) for (i = Math.ceil(box[0]); i < box[2]; i += step) if (i < A.w && j < A.h) pts.push(j * A.w + i);
+    function score(L, T) {
+      var n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+      pts.forEach(function (p) {
+        var x = p % A.w, y = (p / A.w) | 0, X = T[0] * x + T[1] * y + T[2], Y = T[3] * x + T[4] * y + T[5];
+        if (X < 0 || Y < 0 || X >= B.w - 1 || Y >= B.h - 1) return;
+        var u = L[0].d[p], v = sample(L[1], X, Y); n++; sa += u; sb += v; saa += u * u; sbb += v * v; sab += u * v;
+      });
+      if (n < 0.75 * pts.length) return null;
+      var sda = Math.sqrt(Math.max(1e-9, saa / n - sa * sa / n / n)), sdb = Math.sqrt(Math.max(1e-9, sbb / n - sb * sb / n / n));
+      return { r: (sab / n - sa * sb / n / n) / sda / sdb, gain: sda / sdb, bias: sa / n - sda / sdb * sb / n };
+    }
+    for (i = 0; i < peaks.length && tried < 45; i++) {
+      var T = peaks[i].T, near = mapBox(T, box);
+      if (got.some(function (g) { return overlap(near, g.at) > 0.7; })) continue;
+      tried++;
+      T = align(soft(A, 2.2), soft(B, 2.2), T, pts, 20);
+      T = align(soft(A, 1), soft(B, 1), T, pts, 25);
+      var Q = score([soft(A, 1), soft(B, 1)], T), sg = singular(T);
+      if (!Q || sg[0] / sg[1] > 1.8 || sg[0] > 2 || sg[1] < 0.5) continue;
+      if (self && overlap(box, mapBox(T, box)) > 0.35) continue;
+      got.push({ at: mapBox(T, box), T: T, box: box.slice(), area: bw * bh, r: Q.r, gain: Q.gain, bias: Q.bias, points: 0, how: describe(T), boxed: true });
+    }
+    got.sort(function (p, q) { return q.r - p.r; });
+    got.slice(0, 6).forEach(function (m) { if (m.r > 0.93) found.push(m); });
+  }
+
+  /* ---------- the whole job ----------
+     job = { pics: [ImageData], boxes: [{ pic, box }], panels: bool, mode: "copies" | "splices" }
+     Coordinates go in and come out in canvas pixels of the pictures as given. */
+  var WORK = 1600;
+  function run(job, say) {
+    say = say || function () {};
+    var N = job.pics.length, boxes = job.boxes || [], out = [], pre = [];
+    if (job.mode === "splices") {
+      job.pics.forEach(function (p, i) {
+        var mine = boxes.filter(function (b) { return b.pic === i; });
+        if (boxes.length && !mine.length) return;
+        say("Looking for seams" + (N > 1 ? " in picture " + (i + 1) + " of " + N : ""));
+        splices(toGray(p), mine.map(function (b) { return b.box; })).slice(0, 10).forEach(function (s) { s.pic = i; out.push(s); });
+      });
+      out.sort(function (p, q) { return q.score - p.score; });
+      return { matches: out.slice(0, 24) };
+    }
+    function prep(i) {
+      if (pre[i]) return pre[i];
+      var g = toGray(job.pics[i]), k = Math.min(1, WORK / Math.max(g.w, g.h));
+      if (k < 1) { var w = Math.round(g.w * k), h = Math.round(g.h * k); g = resize(blur(g, 0.45 / k), w, h); }
+      if (job.panels !== false) g.mask = panels(g);
+      return (pre[i] = { g: g, kx: g.w / job.pics[i].width, ky: g.h / job.pics[i].height, F: null, M: null });
+    }
+    function feats(i) {
+      var p = prep(i);
+      if (!p.F) { say("Reading picture " + (i + 1) + " of " + N); p.F = sift(p.g, N > 6 ? 2000 : N > 3 ? 3000 : 5000, p.g.mask); p.M = mirror(p.F); }
+      return p;
+    }
+    function done(list, i, j) {      // working pixels (centers at whole numbers) -> canvas pixels of the originals
+      var a = prep(i), b = prep(j);
+      list.forEach(function (m) {
+        var T = m.T, c = T[2] + 0.5 - 0.5 * (T[0] + T[1]), f = T[5] + 0.5 - 0.5 * (T[3] + T[4]);
+        m.T = [T[0] * a.kx / b.kx, T[1] * a.ky / b.kx, c / b.kx, T[3] * a.kx / b.ky, T[4] * a.ky / b.ky, f / b.ky];
+        m.box = [m.box[0] / a.kx, m.box[1] / a.ky, m.box[2] / a.kx, m.box[3] / a.ky];
+        m.how = describe(m.T); m.a = i; m.b = j; m.area /= a.kx * a.ky; out.push(m);
+      });
+    }
+    // the same thing at the same spot near the top or bottom of two PDF pages is a running header
+    function header(m, i, j) {
+      var P = job.pages; if (!P || !P[i] || !P[j] || i === j) return false;
+      var y = P[i].top + m.box[1] / prep(i).ky * P[i].scale, q = mapBox(m.T, m.box), y2 = P[j].top + q[1] / prep(j).ky * P[j].scale, x = P[i].left + m.box[0] / prep(i).kx * P[i].scale, x2 = P[j].left + q[0] / prep(j).kx * P[j].scale;
+      return Math.abs(y - y2) < 0.01 && Math.abs(x - x2) < 0.01 && (y < 0.12 || y > 0.88);
+    }
+    var todo = [], i, j;
+    if (boxes.length) boxes.forEach(function (b) { for (var k = 0; k < N; k++) todo.push([b.pic, k, b.box]); });
+    else for (i = 0; i < N; i++) for (j = i; j < N; j++) todo.push([i, j, null]);
+    todo.forEach(function (t, k) {
+      var tag = todo.length > 1 ? " (" + (k + 1) + " of " + todo.length + ")" : "", self = t[0] === t[1], found = [], ms = [];
+      if (t[2]) {
+        var a = prep(t[0]), b = prep(t[1]), q = [t[2][0] * a.kx, t[2][1] * a.ky, t[2][2] * a.kx, t[2][3] * a.ky];
+        say("Comparing the boxed area" + tag);
+        // keypoints first (any angle, any stretch), then direct comparison
+        var FA = feats(t[0]).F, FB = feats(t[1]), keep = [];
+        for (i = 0; i < FA.n; i++) if (FA.x[i] > q[0] && FA.x[i] < q[2] && FA.y[i] > q[1] && FA.y[i] < q[3]) keep.push(i);
+        var sub = pick(FA, keep);
+        match(sub, FB.F, self, false, ms); match(sub, FB.M, self, true, ms);
+        accept(ms, a.g, b.g, self, found, 4);
+        found = found.filter(function (m) { return overlap(m.box, q) > 0.5; });
+        var more = []; hunt(a.g, q, b.g, self, more);
+        more.forEach(function (m) { if (!found.some(function (f) { return overlap(mapBox(f.T, f.box), mapBox(m.T, m.box)) > 0.4; })) found.push(m); });
+      } else {
+        say("Comparing" + tag);
+        var x = feats(t[0]), y = feats(t[1]);
+        match(x.F, y.F, self, false, ms); match(x.F, y.M, self, true, ms);
+        accept(ms, x.g, y.g, self, found, 5);
+        if (!found.length && N < 3) stretched(ms, x, y, self, found, say);
+        found.sort(function (p, q) { return q.area - p.area; });
+        found = found.slice(0, 12).filter(function (m) { return !header(m, t[0], t[1]); });
+      }
+      var had = out.length;
+      done(found, t[0], t[1]);
+      if (out.length > had) say(null, out);          // so a long search can be stopped early
+    });
+    out.sort(function (p, q) { return boxes.length ? q.r - p.r : q.area - p.area; });
+    return { matches: out.slice(0, 24) };
+  }
+  function pick(F, ix) {
+    var n = ix.length, G = { n: n, x: new Float32Array(n), y: new Float32Array(n), s: new Float32Array(n), t: new Float32Array(n), d: new Float32Array(n * 128) };
+    ix.forEach(function (i, k) { G.x[k] = F.x[i]; G.y[k] = F.y[i]; G.s[k] = F.s[i]; G.t[k] = F.t[i]; G.d.set(F.d.subarray(i * 128, i * 128 + 128), k * 128); });
+    return G;
+  }
+  // strongly stretched copies: compare with squashed versions of the image
+  function stretched(ms, x, y, single, found, say) {
+    var B = y.g, more = ms.slice();
+    more.forEach(function (m) { m.dead = false; });
+    [[0, 0.6], [1, 0.6]].forEach(function (q) {
+      var s = squash(B, q[0], q[1]), part = [], sm = null;
+      if (B.mask) { sm = new Uint8Array(s.img.w * s.img.h); for (var v = 0; v < s.img.h; v++) for (var u = 0; u < s.img.w; u++) sm[v * s.img.w + u] = B.mask[Math.min(B.h - 1, v * s.fy | 0) * B.w + Math.min(B.w - 1, u * s.fx | 0)]; }
+      say("Looking for stretched copies");
+      var F = sift(s.img, 2500, sm);
+      match(x.F, F, false, false, part); match(x.F, mirror(F), false, true, part);
+      part.forEach(function (m) {     // squashed coordinates -> B
+        var T = m.T; m.bx = (m.bx + 0.5) * s.fx - 0.5; m.by = (m.by + 0.5) * s.fy - 0.5;
+        m.T = [T[0] * s.fx, T[1] * s.fx, 0, T[3] * s.fy, T[4] * s.fy, 0];
+        m.T[2] = m.bx - m.T[0] * m.ax - m.T[1] * m.ay; m.T[5] = m.by - m.T[3] * m.ax - m.T[4] * m.ay;
+        if (!single || Math.hypot(m.bx - m.ax, m.by - m.ay) > 16) more.push(m);
+      });
+    });
+    accept(more, x.g, B, single, found, 5);
+  }
+
+  return { run: run, invert: invert, describe: describe, mapBox: mapBox, panels: panels, toGray: toGray, splices: splices };
 }
 if (typeof module !== "undefined") module.exports = OverlapEngine;

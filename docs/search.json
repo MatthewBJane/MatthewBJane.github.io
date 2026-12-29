@@ -669,7 +669,7 @@
     "href": "image-overlap.html",
     "title": "Image Overlap Finder",
     "section": "",
-    "text": "Scientific images sometimes contain the same piece twice, or share a piece with another image that is supposed to show something else. Add one image to look for repeated pieces within it, or two images to look for overlap between them. Pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones Elisabeth Bik makes to show image duplication. Your images are not uploaded anywhere, because the search runs in your browser."
+    "text": "Scientific images sometimes contain the same piece twice, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, to look for both. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones Elisabeth Bik makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser."
   },
   {
     "objectID": "image-overlap.html#reading-the-output",
@@ -690,6 +690,34 @@
     "href": "image-overlap.html#how-it-works",
     "title": "Image Overlap Finder",
     "section": "How it works",
-    "text": "How it works\nThe app finds distinctive points in the image and describes the surroundings of each one in a way that doesn’t depend on its size or rotation (SIFT; Lowe, 2004). It compares every point with every other point, and again with mirrored versions. When several pairs of points agree on one affine transformation, meaning one combination of shift, rotation, resizing, stretch, and flip, the app lines the two pieces up and refines the fit on the pixels themselves. The match is the area where the aligned pixels are locally correlated."
+    "text": "How it works\nFor duplicates, the app finds distinctive points in each image and describes the surroundings of each one in a way that doesn’t depend on its size or rotation (SIFT; Lowe, 2004). It compares the points with each other, and again with mirrored versions. When several pairs agree on one affine transformation, meaning one combination of shift, rotation, resizing, stretch, and flip, the app lines the two pieces up and refines the fit on the pixels themselves. The match is the area where the aligned pixels are locally correlated. A boxed area is also slid across each image directly, in every quarter turn, flipped or not, at three sizes.\nFor splices, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column and row of a panel and keeps the lines that stand far above the rest."
+  },
+  {
+    "objectID": "image-overlap.html#choosing-where-to-look",
+    "href": "image-overlap.html#choosing-where-to-look",
+    "title": "Image Overlap Finder",
+    "section": "Choosing where to look",
+    "text": "Choosing where to look\n\nEverywhere compares every image with itself and with every other image. For a PDF, it finds the figures on each page and compares all of them, which can take a few minutes for a long paper. You can stop early and see what was found.\nBoxed areas looks only for the pieces you draw a box around, or checks only the panels you box for seams. Use it for western blots. A single band has too little detail for the automatic search, but it can be compared directly once you point to it. Pick a tight box around something distinctive, such as a band with an odd shape."
+  },
+  {
+    "objectID": "image-overlap.html#duplicates",
+    "href": "image-overlap.html#duplicates",
+    "title": "Image Overlap Finder",
+    "section": "Duplicates",
+    "text": "Duplicates\n\nSubtract turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.\nOverlay puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.\nCorrelation is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.\nSkip text and plots limits the search to photos, blots, and other solid panels when the image is a figure on a white page. Without it, repeated labels and axes show up as matches.\nMatch brightness and contrast adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values."
+  },
+  {
+    "objectID": "image-overlap.html#splices",
+    "href": "image-overlap.html#splices",
+    "title": "Image Overlap Finder",
+    "section": "Splices",
+    "text": "Splices\nThe app looks for straight vertical or horizontal lines inside a panel where the pixels on one side don’t continue into the other. The arrow moves along the line, and Boost contrast stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends.\nBorders also break an image abruptly, so the app rules them out in three ways. It ignores the edges of each panel. It ignores drawn lines, which are darker or lighter than both of their sides. It also ignores places where one side is a flat color, such as a gap between panels. Some still get through, such as gridlines in a plot, the sharp edge of a gel lane, or two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed."
+  },
+  {
+    "objectID": "image-overlap.html#what-a-result-means",
+    "href": "image-overlap.html#what-a-result-means",
+    "title": "Image Overlap Finder",
+    "section": "What a result means",
+    "text": "What a result means\nA result shows that two pieces look the same, or that a line looks abrupt. It doesn’t show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.\nFinding nothing doesn’t mean that nothing was changed. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed. Use the highest-resolution version of a figure that you can get.\nThe app was tested on published figures that were later corrected for duplicated panels, including examples from Bik et al. (2016), and on the examples of altered blots in Rossner and Yamada (2004)."
   }
 ]
