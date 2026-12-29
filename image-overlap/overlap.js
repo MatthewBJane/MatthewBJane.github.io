@@ -8,8 +8,8 @@
   var MAX = 2400, MANY = 24, PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
   var $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
   var pics = [], worker = null, found = [], partial = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
-  var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0;
-  var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true };
+  var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0, blank = 0;
+  var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true, tight: true };
   var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), pick = $(".io-pick"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- loading ---------- */
@@ -114,8 +114,26 @@
     }
     g.putImageData(d, 0, 0); return c;
   }
+  // faint film grain, and a blot drawn on top of it; the lower right can come from another film
+  function film(w, h, seed) {
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    var f = new Float32Array(w * h), i, x, y;
+    for (i = 0; i < w * h / 9; i++) { var X = rnd() * w, Y = rnd() * h, s = 0.8 + rnd() * 2.4, a = (rnd() - 0.55) * 5, r = Math.ceil(2.5 * s); for (y = Math.max(0, Y - r | 0); y < Math.min(h, Y + r); y++) for (x = Math.max(0, X - r | 0); x < Math.min(w, X + r); x++) f[y * w + x] += a * Math.exp(-((x - X) * (x - X) + (y - Y) * (y - Y)) / (2 * s * s)); }
+    return f;
+  }
+  function lanes(w, h, f, f2, seed, n) {
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    var c = newCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true }), d = g.createImageData(w, h), B = [], i, x, y;
+    for (i = 0; i < 3; i++) B.push([75 + i * 75, 70 + 95 * n + rnd() * 30, 24, 7, 90 + rnd() * 110]);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var v = 228 - 6 * n + (y > 230 && x > 110 ? f2 : f)[y * w + x] * (1 - 0.15 * n) + (rnd() - 0.5) * 2;
+      B.forEach(function (b) { v -= b[4] * Math.exp(-Math.pow((x - b[0]) / b[2], 4) - Math.pow((y - b[1]) / b[3], 2)); });
+      i = (y * w + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255;
+    }
+    g.putImageData(d, 0, 0); return c;
+  }
   function example(n) {
-    var g, c; if (loading) return;
+    var g, c, a; if (loading) return;
     halt(); boxes = []; look = 0; demo = true;
     if (n === 1) {
       c = cells(720, 500, 11); g = c.getContext("2d");
@@ -124,17 +142,20 @@
       pics = [toPic(c, 720, 500, "Simulated image")];
     } else if (n === 2) {
       c = cells(860, 560, 29);
-      var a = newCanvas(500, 400), b = newCanvas(500, 400);
+      a = newCanvas(500, 400); var b = newCanvas(500, 400);
       a.getContext("2d").drawImage(c, 0, 0, 500, 400, 0, 0, 500, 400);
       g = b.getContext("2d"); g.filter = "brightness(0.8)"; g.translate(500, 400); g.rotate(Math.PI); g.drawImage(c, 310, 130, 500, 400, 0, 0, 500, 400);
       pics = [toPic(a, 500, 400, "Simulated image 1"), toPic(b, 500, 400, "Simulated image 2")];
+    } else if (n === 4) {
+      a = film(300, 420, 3); var other = film(300, 420, 91);
+      pics = [0, 1, 2].map(function (i) { return toPic(lanes(300, 420, a, i === 1 ? other : a, 40 + i * 13, i), 300, 420, "Simulated blot " + (i + 1)); });
     } else {
       c = newCanvas(760, 260); g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 760, 260);
       g.drawImage(blot(672, 180, 5, 205), 44, 40); g.drawImage(blot(672, 180, 77, 190), 420, 0, 252, 180, 464, 40, 252, 180);
       g.strokeStyle = "#111"; g.lineWidth = 2; g.strokeRect(44, 40, 672, 180);
       pics = [toPic(c, 760, 260, "Simulated blot")];
     }
-    setTab(n === 3 ? "splices" : "copies"); setScope("all"); thumbs(); begin();
+    setTab(n === 3 ? "splices" : n === 4 ? "backgrounds" : "copies"); setScope("all"); thumbs(); begin();
   }
 
   /* ---------- drawing boxes ---------- */
@@ -151,7 +172,7 @@
       g.strokeStyle = "#111"; g.lineWidth = w * 1.9; g.strokeRect(q[0], q[1], q[2], q[3]); g.strokeStyle = "#03e5ff"; g.lineWidth = w; g.strokeRect(q[0], q[1], q[2], q[3]);
     });
     $(".io-go").disabled = !boxes.length || !!worker; $(".io-unbox").disabled = !boxes.length;
-    $(".io-tell").textContent = boxes.length ? boxes.length + (boxes.length > 1 ? " areas" : " area") + " selected." : (tab === "splices" ? "Drag a box around each panel you want checked." : "Drag a box around each piece you want to look for.") + (pics.length > 1 ? " Click a thumbnail to change pictures." : "");
+    $(".io-tell").textContent = boxes.length ? boxes.length + (boxes.length > 1 ? " areas" : " area") + " selected." : (tab === "splices" ? "Drag a box around each panel you want checked." : tab === "backgrounds" ? "Drag a box around each background you want to look for. Include some empty film, not just bands." : "Drag a box around each piece you want to look for.") + (pics.length > 1 ? " Click a thumbnail to change pictures." : "");
   }
   function spot(e) { var r = pick.getBoundingClientRect(), p = pics[look]; return [Math.max(0, Math.min(p.w, (e.clientX - r.left) / r.width * p.w)), Math.max(0, Math.min(p.h, (e.clientY - r.top) / r.height * p.h))]; }
   pick.addEventListener("pointerdown", function (e) { if (e.button) return; e.preventDefault(); pick.setPointerCapture(e.pointerId); var q = spot(e); drag = { pic: look, from: q, box: [q[0], q[1], q[0], q[1]] }; });
@@ -170,7 +191,7 @@
     if (scope === "boxes") return say("");
     search();
   }
-  function so() { var n = partial.filter(function (m) { return m.kind === "copy"; }).length; return n ? " " + n + (n > 1 ? " matches" : " match") + " so far." : ""; }
+  function so() { var n = partial.filter(function (m) { return m.kind === "copy" || m.kind === "background"; }).length; return n ? " " + n + (n > 1 ? " matches" : " match") + " so far." : ""; }
   function search() {
     halt(); clearResults(); if (!pics.length) return;
     app.classList.add("is-busy"); say("Searching…");
@@ -182,7 +203,7 @@
       if (e.data.say) return say(e.data.say + "…" + so());
       URL.revokeObjectURL(url); halt(); drawPick();
       if (e.data.fail) return say(oops, true);
-      finish(e.data.done.matches);
+      blank = e.data.done.blank || 0; finish(e.data.done.matches);
     };
     worker.onerror = function () { halt(); drawPick(); say(oops, true); };
     var data = pics.map(pixels);
@@ -190,18 +211,19 @@
   }
   // Matches with an everyday explanation stay out of the way until someone asks for them.
   var WHY = {
+    field: "The shared area is dark or colored, so these may be channels of one microscope field and not the background of a blot.",
     print: "This looks like text, a frame, or part of a plot, which often repeats for ordinary reasons.",
     channels: "The two pieces differ in color, so they may be separate channels, or a channel and the merged image, of the same field.",
     inset: "One piece is a magnified version of the other in the same figure, so it may be a labeled inset."
   };
   function finish(list) {
     all = list; cur = 0;
-    var odd = all.filter(function (m) { return !m.kind || m.kind === "copy"; }), rest = all.length - odd.length;
+    var odd = all.filter(function (m) { return !m.kind || m.kind === "copy" || m.kind === "background"; }), rest = all.length - odd.length;
     found = extra ? all : odd;
     var more = $(".io-more"); more.hidden = !rest; more.textContent = extra ? "Hide likely harmless matches" : "Show " + rest + " likely harmless " + (rest > 1 ? "matches" : "match");
     if (!found.length) { stop(); scene = null; app.classList.remove("has-match"); }
-    if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + " like text, plots, or color channels of the same image.");
-    if (!found.length) return say(tab === "splices" ? "No straight seams found." : scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.");
+    if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + (tab === "backgrounds" ? " like channels of one microscope field." : " like text, plots, or color channels of the same image."));
+    if (!found.length) return say(tab === "splices" ? "No straight seams found." : tab === "backgrounds" ? "No shared backgrounds found." + (blank ? " " + (blank === pics.length ? (blank > 1 ? "These images have" : "This image has") : blank + (blank > 1 ? " images have" : " image has")) + " too little background detail to compare." : "") : scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.");
     say(""); app.classList.add("has-match"); show(0);
     if (scope === "boxes" || matchMedia("(max-width: 860px)").matches) $(".io-result").scrollIntoView({ behavior: still ? "auto" : "smooth" });
   }
@@ -218,12 +240,21 @@
     var where = m.a === m.b ? (pics.length > 1 ? " Both are in " + pics[m.a].name + "." : "") : " Cyan is in " + pics[m.a].name + " and magenta is in " + pics[m.b].name + ".";
     return "The magenta piece matches the cyan piece" + (t ? " after being " + t + "." : " with no flip, rotation, or stretch.") + where;
   }
+  function names(l) { l = l.map(function (k) { return pics[k].name; }); return l.length > 2 ? l.slice(0, -1).join(", ") + ", and " + l[l.length - 1] : l.join(" and "); }
+  function shared(m) {
+    var h = m.how, k = m.group.length, s = m.a === m.b ? "The outlined background appears twice in " + (pics.length > 1 ? pics[m.a].name : "this image") + "." : "The background inside the outlines is the same in " + pics[m.a].name + " (cyan) and " + pics[m.b].name + " (magenta)" + (h.flip ? ", flipped " + (h.flip === "horizontal" ? "left to right" : "top to bottom") : Math.abs(h.angle) > 179 ? ", turned upside down" : "") + ".";
+    s += " That is " + Math.round(100 * m.share) + "% of the background that could be compared. The rest differs or is too smooth to tell.";
+    return s + (k > 2 ? " These " + k + " images are linked by one background: " + names(m.group) + "." : "");
+  }
   function show(i) {
     cur = i;
     var m = found[i], seam = tab === "splices", tiles, text, b = m.box, h = m.how;
     if (seam) {
       tiles = [["Seam", m.turned ? "Horizontal" : "Vertical"], ["Length", Math.round(m.to - m.from) + " px"], ["Share of panel", Math.round(100 * Math.min(1, m.full)) + "%"]];
       text = "The arrow follows a straight " + (m.turned ? "horizontal" : "vertical") + " line where the pixels on either side don't continue into each other" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ".";
+    } else if (tab === "backgrounds") {
+      tiles = [["Correlation", m.r.toFixed(2).replace(/^0/, "")], ["Background shared", Math.round(100 * m.share) + "%"], ["Above chance", m.z.toFixed(0) + " SD"], ["Flipped", h.flip ? "Yes" : "No"], ["Resized", Math.abs(h.scale - 1) < 0.02 ? "No" : Math.round(h.scale * 100) + "%"]];
+      text = shared(m) + (WHY[m.kind] ? " " + WHY[m.kind] : "");
     } else {
       tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Size of match", Math.round(b[2] - b[0]) + " × " + Math.round(b[3] - b[1])], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Stretched", h.stretch < 1.02 ? "No" : h.stretch.toFixed(2) + "×"]];
       text = sentence(m);
@@ -231,7 +262,7 @@
     $(".as-stats").innerHTML = tiles.map(function (t, k) { return '<div class="as-stat"><div class="as-key">' + t[0] + '</div><div class="as-stat-val' + (k ? "" : " as-lead") + '">' + t[1] + "</div></div>"; }).join("");
     $(".io-say").textContent = text; canvas.setAttribute("aria-label", "Animation. " + text);
     $(".io-list").hidden = found.length < 2;
-    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (seam ? "Seam " : "Match ") + (k + 1) + "</label>"; }).join("");
+    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (seam ? "Seam " + (k + 1) : tab === "backgrounds" && pics.length > 2 ? (f.a === f.b ? "Within " + (f.a + 1) : (f.a + 1) + " and " + (f.b + 1)) : "Match " + (k + 1)) + "</label>"; }).join("");
     $(".io-whole").hidden = seam || m.a === m.b;
     build();
   }
@@ -277,11 +308,16 @@
     var nw = near[2] - near[0], nh = near[3] - near[1];
     near = nw / nh < ar ? grow(near, (nh * ar - nw) / 2, 0) : grow(near, 0, (nw / ar - nh) / 2);
     S.near = opt.zoom ? near : S.all;
+    if (tab === "backgrounds") S.edge = edges(m.cells);
     // the moving copy, with its brightness fitted to the other piece, and its negative
-    var img = B.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, B.w, B.h), d = img.data, g = opt.level ? m.gain : 1, o = opt.level ? m.bias : 0, neg = new ImageData(B.w, B.h), n = neg.data;
+    var img = B.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, B.w, B.h), d = img.data, bg = tab === "backgrounds", g = opt.level && !bg ? m.gain : 1, o = opt.level && !bg ? m.bias : 0, neg = new ImageData(B.w, B.h), n = neg.data;
     for (var i = 0; i < d.length; i++) {
       if ((i & 3) === 3) { n[i] = 255; continue; }
       d[i] = d[i] * g + o; n[i] = 255 - d[i];
+    }
+    if (bg) {        // black point up and white point down, in gray, for both pieces
+      S.tightA = leveled(A, opt.tight ? m.la : [0, 255], false); S.tightB = leveled(B, opt.tight ? m.lb : [0, 255], false);
+      n.set(leveled(B, opt.tight ? m.lb : [0, 255], true).getContext("2d").getImageData(0, 0, B.w, B.h).data);
     }
     S.pos = newCanvas(B.w, B.h); S.pos.getContext("2d").putImageData(img, 0, 0);
     S.neg = newCanvas(B.w, B.h); S.neg.getContext("2d").putImageData(neg, 0, 0);
@@ -295,7 +331,27 @@
       ? [[1100, a0, a0], [500, a0, { move: 0, neg: 1, alpha: 1, mark: 1, on: 1 }], [1700, { move: 0, neg: 1, alpha: 1, mark: 1, on: 1 }, flat], [2400, flat, flat], [900, flat, a0]]
       : [[1100, a0, a0], [1700, a0, top], [600, top, top], [600, base, base], [600, top, top], [600, base, base], [600, top, top], [600, base, base], [600, top, top], [900, top, a0]];
     S.rest = opt.mode === "subtract" ? 4000 : 3000;
+    if (bg) {
+      S.steps.forEach(function (q) { q[1] = Object.assign({ hot: 1 }, q[1]); q[2] = q[1].move === q[2].move && q[1].neg === q[2].neg && q[1].on === q[2].on ? q[1] : Object.assign({ hot: 1 }, q[2]); });
+      var cold = Object.assign({}, a0, { hot: 0 }), warm = Object.assign({}, a0, { hot: 1 });
+      S.steps.splice(0, 1, [1100, cold, cold], [1100, cold, warm], [1500, warm, warm]); S.steps.push([800, warm, cold]); S.rest += 2600;
+    }
     start(S);
+  }
+  function leveled(P, lv, neg) {
+    var im = P.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, P.w, P.h), d = im.data, k = 255 / (lv[1] - lv[0]), c = newCanvas(P.w, P.h);
+    for (var i = 0; i < d.length; i += 4) { var v = ((0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) - lv[0]) * k; d[i] = d[i + 1] = d[i + 2] = neg ? 255 - Math.max(0, Math.min(255, v)) : v; }
+    c.getContext("2d").putImageData(im, 0, 0); return c;
+  }
+  // outline of the shared cells, as line pieces
+  function edges(c) {
+    var e = [], at = function (x, y) { return x >= 0 && y >= 0 && x < c.w && y < c.h && c.on[y * c.w + x]; };
+    for (var y = 0; y < c.h; y++) for (var x = 0; x < c.w; x++) if (at(x, y)) {
+      var l = x * c.sx, r = l + c.sx, t = y * c.sy, b = t + c.sy;
+      if (!at(x, y - 1)) e.push([[l, t], [r, t]]); if (!at(x, y + 1)) e.push([[l, b], [r, b]]);
+      if (!at(x - 1, y)) e.push([[l, t], [l, b]]); if (!at(x + 1, y)) e.push([[r, t], [r, b]]);
+    }
+    return e;
   }
   function start(S) {
     S.total = S.steps.reduce(function (s, q) { return s + q[0]; }, 0);
@@ -370,28 +426,30 @@
   function path(g, ps) { g.beginPath(); ps.forEach(function (p, i) { g[i ? "lineTo" : "moveTo"](p[0], p[1]); }); g.closePath(); }
   function draw(g, W, H, t) {
     if (scene.seam) return drawSeam(g, W, H, t);
-    var S = scene, s = stateAt(t), v = s.move, z = [0, 1, 2, 3].map(function (i) { return S.all[i] + (S.near[i] - S.all[i]) * v; }), k = W / (z[2] - z[0]);
+    var S = scene, m = S.m, s = stateAt(t), v = s.move, z = [0, 1, 2, 3].map(function (i) { return S.all[i] + (S.near[i] - S.all[i]) * v; }), k = W / (z[2] - z[0]);
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
     g.fillStyle = document.body.classList.contains("quarto-dark") ? "#363636" : "#ffffff"; g.fillRect(0, 0, W, H);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
     var view = [k, 0, -z[0] * k, 0, k, -z[1] * k], set = function (M) { var Q = mul(view, M); g.setTransform(Q[0], Q[3], Q[1], Q[4], Q[2], Q[5]); };
     var I = [1, 0, 0, 0, 1, 0];
-    set(I); g.drawImage(S.A.c, 0, 0);
-    if (S.two && !S.whole) { set(S.M0); g.drawImage(S.B.c, 0, 0); }
+    var hot = S.tightA ? s.hot : 0, lay = function (p, q) { g.drawImage(p, 0, 0); if (hot > 0) { g.globalAlpha = hot; g.drawImage(q, 0, 0); g.globalAlpha = 1; } };
+    set(I); lay(S.A.c, S.tightA);
+    if (S.two && !S.whole) { set(S.M0); lay(S.B.c, S.tightB); }
     // the moving copy
     var th = S.s0.th + S.turn * v, a = S.s0.a + (S.s1.a - S.s0.a) * v, b = S.s0.b + (S.s1.b - S.s0.b) * v, d = S.s0.d + (S.s1.d - S.s0.d) * v, c = Math.cos(th), n = Math.sin(th);
     var M = v === 0 ? S.M0.slice() : v === 1 ? S.M1.slice() : [c * a, c * b - n * d, 0, n * a, n * b + c * d, 0];
     if (v > 0 && v < 1) { var q = pt(M, S.mid); M[2] = S.c0[0] + (S.c1[0] - S.c0[0]) * v - q[0]; M[5] = S.c0[1] + (S.c1[1] - S.c0[1]) * v - q[1]; }
     if (s.on > 0.5) {
       set(M); g.save(); path(g, S.cut); g.clip();
-      if (s.neg < 1) { g.globalAlpha = s.alpha; g.drawImage(S.pos, 0, 0); }
+      if (s.neg < 1) { g.globalAlpha = s.alpha; g.drawImage(S.pos, 0, 0); if (hot > 0) { g.globalAlpha = s.alpha * hot; g.drawImage(S.tightB, 0, 0); } }
       if (s.neg > 0) { g.globalAlpha = s.alpha * s.neg; g.drawImage(S.neg, 0, 0); }
       g.restore();
     }
     // outlines
     g.setTransform(1, 0, 0, 1, 0, 0); g.lineJoin = "round";
     var line = function (T, ps, col, al) {
-      path(g, ps.map(function (p) { return pt(mul(view, T), p); }));
+      if (S.edge) { var Q = mul(view, ps === S.boxB ? mul(T, m.T) : T); g.beginPath(); g.lineCap = "round"; S.edge.forEach(function (e) { var p = pt(Q, e[0]), q = pt(Q, e[1]); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); }); }
+      else path(g, ps.map(function (p) { return pt(mul(view, T), p); }));
       g.globalAlpha = al * 0.6; g.strokeStyle = "#111"; g.lineWidth = W / 210; g.stroke();
       g.globalAlpha = al; g.strokeStyle = col; g.lineWidth = W / 370; g.stroke();
     };
@@ -431,7 +489,7 @@
       b.textContent = "Making GIF " + Math.round(100 * i / list.length) + "%";
       if (i < list.length) return setTimeout(next, 0);
       var a = document.createElement("a"), url = URL.createObjectURL(new Blob([gif.end()], { type: "image/gif" }));
-      a.href = url; a.download = "image-" + (scene.seam ? "seam" : "overlap-" + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : "") + ".gif"; document.body.appendChild(a); a.click(); a.remove();
+      a.href = url; a.download = "image-" + (scene.seam ? "seam" : (tab === "backgrounds" ? "background-" : "overlap-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : "") + ".gif"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
       b.disabled = false; b.textContent = "Download GIF"; if (was) play();
     })();

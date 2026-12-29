@@ -886,13 +886,208 @@ function OverlapEngine() {
     got.slice(0, 6).forEach(function (m) { if (m.r > 0.93) found.push(m); });
   }
 
+  /* ---------- shared backgrounds ----------
+     Two blots made from one empty film have the same faint grain, even when the bands and
+     the overall brightness differ. Bands, letters, and lines are removed, the grain that is
+     left is evened out, and the two are cross-correlated at every offset with an FFT. The best
+     offset is scored against the spread of all the others (z). A match has to
+     stand far above that spread, and to fit at one offset only. */
+  var Grain = (function () {
+
+    function blur(d,w,h,s){var r=Math.ceil(3*s),k=[],t=0,i,x,y;for(i=-r;i<=r;i++){k.push(Math.exp(-i*i/2/s/s));t+=k[i+r]}k=k.map(function(v){return v/t});var a=new Float32Array(w*h),b=new Float32Array(w*h),v;
+      for(y=0;y<h;y++)for(x=0;x<w;x++){v=0;for(i=-r;i<=r;i++)v+=k[i+r]*d[y*w+Math.min(w-1,Math.max(0,x+i))];a[y*w+x]=v}
+      for(y=0;y<h;y++)for(i=-r;i<=r;i++){var o=Math.min(h-1,Math.max(0,y+i))*w,q=k[i+r];for(x=0;x<w;x++)b[y*w+x]+=q*a[o+x]}return b}
+    // background only: flatten, and drop bands, letters, lines, and dead-flat areas
+    function flatten(g,fine,wide,floor){
+      fine=fine||0.8;wide=wide||7;floor=floor===undefined?0.35:floor;
+      var w=g.w,h=g.h,n=w*h,d=g.d,i,x,y;
+      var s1=blur(d,w,h,1.5),g2=new Float32Array(n);
+      for(i=0;i<n;i++){x=i%w;y=(i/w)|0;var gx=s1[y*w+Math.min(w-1,x+1)]-s1[y*w+Math.max(0,x-1)],gy=s1[Math.min(h-1,y+1)*w+x]-s1[Math.max(0,y-1)*w+x];g2[i]=Math.sqrt(gx*gx+gy*gy)}
+      // edge strength limit: relative to what is typical in the image, never below 6 levels
+      var srt=Float32Array.from(g2.filter(function(v,k){return k%7===0&&v>0.4})).sort(),lim=Math.max(6,Math.min(16,4.5*(srt[srt.length>>1]||0))),bad=new Uint8Array(n);
+      for(i=0;i<n;i++)if(g2[i]>lim)bad[i]=1;
+      bad=grow(bad,w,h,4);
+      // enclosed band interiors and flat white or black: no usable grain
+      var m=new Float32Array(n),v=new Float32Array(n);for(i=0;i<n;i++){m[i]=bad[i]?0:1;v[i]=bad[i]?0:d[i]}
+      function norm(a,sig,M){var p=blur(a,w,h,sig),q=blur(M,w,h,sig);for(var i=0;i<n;i++)p[i]=q[i]>0.05?p[i]/q[i]:0;return p}
+      var lo=norm(v,wide,m),hi=norm(v,fine,m),z=new Float32Array(n);
+      for(i=0;i<n;i++)z[i]=m[i]?hi[i]-lo[i]:0;
+      var e=new Float32Array(n);for(i=0;i<n;i++)e[i]=z[i]*z[i];e=norm(e,wide*1.4,m);
+      var N=0;for(i=0;i<n;i++){var sd=Math.sqrt(e[i]);if(m[i]&&sd>floor&&d[i]<250&&d[i]>3){z[i]=Math.max(-3,Math.min(3,z[i]/sd));N++}else{z[i]=0;m[i]=0}}
+      return{w:w,h:h,z:z,m:m,n:N,d:d}}
+    function grow(a,w,h,r){var b=new Uint8Array(w*h),c=new Uint8Array(w*h),x,y,k;
+      for(y=0;y<h;y++)for(k=0,x=0;x<w+r;x++){if(x<w&&a[y*w+x])k=2*r+1;if(k>0){if(x>=r)b[y*w+x-r]=1;k--}}
+      for(x=0;x<w;x++)for(k=0,y=0;y<h+r;y++){if(y<h&&b[y*w+x])k=2*r+1;if(k>0){if(y>=r)c[(y-r)*w+x]=1;k--}}return c}
+    function fft1(re,im,n,off,st,inv,C){var i,j,k,m,t;for(i=1,j=0;i<n;i++){for(k=n>>1;j&k;k>>=1)j^=k;j^=k;if(i<j){var a=off+i*st,b=off+j*st;t=re[a];re[a]=re[b];re[b]=t;t=im[a];im[a]=im[b];im[b]=t}}
+      for(m=2;m<=n;m<<=1){var half=m>>1,step=C.n/m;for(i=0;i<n;i+=m)for(k=0;k<half;k++){var c=C.c[k*step],s=inv?C.s[k*step]:-C.s[k*step],p=off+(i+k)*st,q=p+half*st,xr=re[q]*c-im[q]*s,xi=re[q]*s+im[q]*c;re[q]=re[p]-xr;im[q]=im[p]-xi;re[p]+=xr;im[p]+=xi}}}
+    function tab(n){var c=new Float64Array(n/2),s=new Float64Array(n/2);for(var i=0;i<n/2;i++){c[i]=Math.cos(2*Math.PI*i/n);s[i]=Math.sin(2*Math.PI*i/n)}return{n:n,c:c,s:s}}
+    function fft2(F,inv){var y,x,W=F.W,H=F.H,cw=F.cw,ch=F.ch,tr=new Float64Array(H),ti=new Float64Array(H);for(y=0;y<H;y++)fft1(F.re,F.im,W,y*W,1,inv,cw);
+      for(x=0;x<W;x++){for(y=0;y<H;y++){tr[y]=F.re[y*W+x];ti[y]=F.im[y*W+x]}fft1(tr,ti,H,0,1,inv,ch);for(y=0;y<H;y++){F.re[y*W+x]=tr[y];F.im[y*W+x]=ti[y]}}return F}
+    var T={};function mk(W,H){T[W]=T[W]||tab(W);T[H]=T[H]||tab(H);return{W:W,H:H,re:new Float64Array(W*H),im:new Float64Array(W*H),cw:T[W],ch:T[H]}}
+    // z and mask packed in one complex transform
+    function spec(b,W,H){var F=mk(W,H);for(var y=0;y<b.h;y++)for(var x=0;x<b.w;x++){F.re[y*W+x]=b.z[y*b.w+x];F.im[y*W+x]=b.m[y*b.w+x]}return fft2(F,false)}
+    function corr(A,B){ // returns cc (real part) for z*z and count for m*m
+      var W=A.W,H=A.H,P=mk(W,H),y,x;
+      for(y=0;y<H;y++)for(x=0;x<W;x++){var i=y*W+x,j=((H-y)%H)*W+(W-x)%W;
+        function un(F,q){var a=(F.re[i]+F.re[j])/2,b=(F.im[i]-F.im[j])/2,c=(F.im[i]+F.im[j])/2,d=-(F.re[i]-F.re[j])/2;return q?[c,d]:[a,b]}
+        var az=un(A,0),bz=un(B,0),am=un(A,1),bm=un(B,1);
+        // conj(A)*B : peak at shift s where B(x+s)=A(x)
+        var zr=az[0]*bz[0]+az[1]*bz[1],zi=az[0]*bz[1]-az[1]*bz[0],mr=am[0]*bm[0]+am[1]*bm[1],mi=am[0]*bm[1]-am[1]*bm[0];
+        P.re[i]=zr-mi;P.im[i]=zi+mr}
+      fft2(P,true);var k=1/(W*H);for(i=0;i<P.re.length;i++){P.re[i]*=k;P.im[i]*=k}return P}
+    function shrink(g,w,h){ // area-correct resize
+      var s=Math.max(g.w/w,g.h/h),d=s>1.05?blur(g.d,g.w,g.h,0.45*s):g.d,o=new Float32Array(w*h),fx=g.w/w,fy=g.h/h;
+      for(var y=0;y<h;y++)for(var x=0;x<w;x++){var X=Math.min(g.w-1.001,Math.max(0,(x+.5)*fx-.5)),Y=Math.min(g.h-1.001,Math.max(0,(y+.5)*fy-.5)),a=X|0,b=Y|0,p=X-a,q=Y-b,i=b*g.w+a;o[y*w+x]=(1-q)*((1-p)*d[i]+p*d[i+1])+q*((1-p)*d[i+g.w]+p*d[i+g.w+1])}
+      return{w:w,h:h,d:o}}
+    function pow2(n){var p=32;while(p<n)p*=2;return p}
+    function flip(b,fx,fy){var z=new Float32Array(b.z.length),d=new Float32Array(b.z.length),m=new Float32Array(b.z.length),w=b.w,h=b.h;for(var y=0;y<h;y++)for(var x=0;x<w;x++){var i=y*w+x,j=(fy?h-1-y:y)*w+(fx?w-1-x:x);z[i]=b.z[j];m[i]=b.m[j];d[i]=b.d[j]}return{w:w,h:h,z:z,m:m,n:b.n,d:d}}
+    // best shifts, each scored against the spread of all other shifts
+    function peaks(P,A,B,self,top){
+      var W=P.W,H=P.H,least=Math.max(700,0.2*Math.min(A.n,B.n)),v=[],n=P.re.length,Z=new Float32Array(n),i,s=0,c=0;
+      for(i=0;i<n;i++)if(P.im[i]>least){Z[i]=P.re[i]/Math.sqrt(P.im[i]);if((i%5)===0)v.push(Math.abs(Z[i]))}
+      if(v.length<200)return[];v.sort(function(a,b){return a-b});var sd=v[v.length>>1]*1.4826,out=[];
+      for(i=0;i<n;i++){if(Z[i]<5*sd)continue;var x=i%W,y=(i/W)|0,ok=true;for(var dy=-1;dy<=1&&ok;dy++)for(var dx=-1;dx<=1;dx++){var q=((y+dy+H)%H)*W+(x+dx+W)%W;if(Z[q]>Z[i]){ok=false;break}}
+        if(!ok)continue;
+        // a real copy fits in one place; streaks and frames fit just as well a few pixels further along
+        for(var dd=5;dd<=11&&ok;dd+=3)[[dd,0],[-dd,0],[0,dd],[0,-dd]].forEach(function(o){if(Z[((y+o[1]+H)%H)*W+(x+o[0]+W)%W]>0.6*Z[i])ok=false});
+        if(!ok)continue;var sx=x>W/2?x-W:x,sy=y>H/2?y-H:y;if(self&&(sy<0||(sy===0&&sx<0)||Math.abs(sx)+Math.abs(sy)<24))continue;out.push({sx:sx,sy:sy,z:Z[i]/sd,r:P.re[i]/P.im[i],n:P.im[i]})}
+      return out.sort(function(a,b){return b.z-a.z}).slice(0,top||3)}
+
+    function pick(g, max) {              // working copy
+      var k = Math.min(1, max / Math.max(g.w, g.h)); return k < 1 ? shrink(g, Math.round(g.w * k), Math.round(g.h * k)) : g;
+    }
+    function fit(a, b, top, self) { var W = pow2(Math.max(a.w, b.w) * 1.02), H = pow2(Math.max(a.h, b.h) * 1.02); return peaks(corr(sp(a, W, H), sp(b, W, H)), a, b, self, top || 1); }
+    function sp(a, W, H) { var k = W + "x" + H; a.sp = a.sp || {}; return a.sp[k] || (a.sp[k] = spec(a, W, H)); }
+    // different file sizes: coarse search on the blotches, then finer steps on the grain
+    function ratio(A, B, known) {
+      var best = null, k, f = Math.min(1, 120 / Math.min(A.w, A.h), 240 / Math.max(A.w, A.h)), a = flatten(shrink(A, Math.round(A.w * f), Math.round(A.h * f)), 0.9, 7, 0.2), C = [];
+      function at(k) { var w = Math.round(B.w * k * f), h = Math.round(B.h * k * f); if (Math.min(w, h) < 40 || Math.max(w, h) > 500) return; var b = flatten(shrink(B, w, h), 0.9, 7, 0.2), p = fit(a, b); if (p[0]) C.push({ k: k, z: p[0].z }); }
+      if (known) C = known.map(function (k) { return { k: k, z: 99 }; });
+      else { for (k = 0.3; k < 3.4; k *= 1.02) at(k); C.sort(function (p, q) { return q.z - p.z; }); C = C.filter(function (c) { return c.z > 5.5; }).slice(0, 3); }
+      C.forEach(function (c) {
+        [-0.012, -0.006, 0, 0.006, 0.012].forEach(function (e) {
+          var k = c.k * (1 + (known ? e / 3 : e)), s = Math.min(1, 1 / k), b, aa;      // bring the larger one down to the smaller
+          b = flatten(shrink(B, Math.round(B.w * k * s), Math.round(B.h * k * s)), 0.8, 7, 0.2); aa = s < 1 ? flatten(shrink(A, Math.round(A.w * s), Math.round(A.h * s)), 0.8, 7, 0.2) : (A.flat || (A.flat = flatten(A, 0.8, 7, 0.2)));
+          var p = fit(aa, b)[0]; if (p && (!best || p.z > best.p.z)) best = { p: p, a: aa, b: b, k: k };
+        });
+      });
+      return best;
+    }
+    function tidy(on, w, h) {            // majority vote, twice, so the outline has no crumbs
+      for (var k = 0; k < 2; k++) { var o = on.slice(); for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) { var i = y * w + x, c = on[i - w - 1] + on[i - w] + on[i - w + 1] + on[i - 1] + on[i + 1] + on[i + w - 1] + on[i + w] + on[i + w + 1]; o[i] = c + on[i] > 4 ? 1 : 0; } on = o; }
+      return on;
+    }
+    // Blank margins carry compression noise that agrees when two figures share a template. Keep only the
+    // main tone of the shared area, which is the film, and drop crumbs.
+    function film(a, b, w) {
+      var c = w.cells, n = c.on.length, t = new Float32Array(n), h = new Float32Array(64), i, x, y, k, lab = new Int32Array(n), P = new Float32Array(n), M = new Float32Array(n);
+      for (y = 0; y < c.h * c.st; y++) for (x = 0; x < c.w * c.st; x++) { i = ((y / c.st) | 0) * c.w + ((x / c.st) | 0); var X = x + w.sx, Y = y + w.sy, p = y * a.w + x, q = Y * b.w + X; if (X < 0 || Y < 0 || X >= b.w || Y >= b.h || !a.m[p] || !b.m[q]) continue; t[i] += a.d[p]; M[i]++; P[i] += a.z[p] * b.z[q]; }
+      for (i = 0; i < n; i++) { if (M[i]) t[i] /= M[i]; if (c.on[i] && M[i] > 5) h[Math.min(63, t[i] >> 2)] += Math.max(0, P[i]); }
+      var top = 0, best = -1; for (k = 0; k < 64; k++) { var v = 0; for (i = -4; i <= 4; i++) v += h[k + i] || 0; if (v > best) { best = v; top = k * 4 + 2; } }
+      var can = 0, hit = 0, rs = 0, rn = 0, box = [1e9, 1e9, -1, -1], keep = new Uint8Array(n), near = function (i) { return M[i] > 5 && Math.abs(t[i] - top) < 32; };
+      for (i = 0; i < n; i++) {                // connected pieces of at least 15 cells
+        if (near(i)) can++;
+        if (!c.on[i] || lab[i] || (M[i] > 5 && !near(i))) continue;
+        var st = [i], all = []; lab[i] = 1;
+        while (st.length) { var j = st.pop(); all.push(j); [j - 1, j + 1, j - c.w, j + c.w].forEach(function (u) { if (u >= 0 && u < n && c.on[u] && !lab[u] && (M[u] <= 5 || near(u))) { lab[u] = 1; st.push(u); } }); }
+        if (all.length >= 15) all.forEach(function (u) { keep[u] = 1; if (near(u)) { hit++; rs += P[u]; rn += M[u]; } x = (u % c.w) * c.st; y = ((u / c.w) | 0) * c.st; box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x + c.st), Math.max(box[3], y + c.st)]; });
+      }
+      if (rn < 600 || hit < 40) return null;
+      return { sx: w.sx, sy: w.sy, box: box, share: hit / can, r: rs / rn, cells: { on: keep, w: c.w, h: c.h, st: c.st } };
+    }
+    // black and white points for each piece, taken from the shared background, so the grain fills the range in both
+    function levels(a, b, w) {
+      var p = [], q = [], c = w.cells;
+      for (var y = 0; y < c.h * c.st; y++) for (var x = 0; x < c.w * c.st; x++) { if (!c.on[((y / c.st) | 0) * c.w + ((x / c.st) | 0)]) continue; var X = x + w.sx, Y = y + w.sy, i = y * a.w + x, j = Y * b.w + X; if (X < 0 || Y < 0 || X >= b.w || Y >= b.h || !a.m[i] || !b.m[j]) continue; p.push(a.d[i]); q.push(b.d[j]); }
+      return [p, q].map(function (v) { if (v.length < 50) return [0, 255]; v.sort(function (s, t) { return s - t; }); var lo = v[Math.floor(v.length * 0.02)], hi = v[Math.floor(v.length * 0.98)], c = (lo + hi) / 2, h = Math.max(2.5, (hi - lo) * 0.6); return [c - h, c + h]; });
+    }
+    // where the grain agrees at one offset: a box, the share of comparable background, and r
+    function where(a, b, p) {
+      var opts = [[p.sx, p.sy]], W = pow2(Math.max(a.w, b.w) * 1.02), H = pow2(Math.max(a.h, b.h) * 1.02), best = null;
+      [p.sx, p.sx - W, p.sx + W].forEach(function (sx) { [p.sy, p.sy - H, p.sy + H].forEach(function (sy) {
+        var st = 4, gw = Math.floor(a.w / st), gh = Math.floor(a.h / st), P = new Float32Array(gw * gh), M = new Float32Array(gw * gh), x, y, tot = 0, sum = 0;
+        if (Math.abs(sx) >= Math.max(a.w, b.w) || Math.abs(sy) >= Math.max(a.h, b.h)) return;
+        for (y = 0; y < gh * st; y++) for (x = 0; x < gw * st; x++) { var X = x + sx, Y = y + sy; if (X < 0 || Y < 0 || X >= b.w || Y >= b.h) continue; var i = y * a.w + x, j = Y * b.w + X; if (!a.m[i] || !b.m[j]) continue; var g = ((y / st) | 0) * gw + ((x / st) | 0); P[g] += a.z[i] * b.z[j]; M[g]++; tot++; sum += a.z[i] * b.z[j]; }
+        if (!tot || (best && best.sum > sum)) return;
+        var Q = blur(P, gw, gh, 2.2), N = blur(M, gw, gh, 2.2), box = [1e9, 1e9, -1, -1], hit = 0, can = 0, rs = 0, rn = 0, on = new Uint8Array(gw * gh);
+        for (i = 0; i < Q.length; i++) if (N[i] > 5) { can++; if (Q[i] / N[i] > 0.3) on[i] = 1; }
+        for (y = 1; y < gh - 1; y++) for (x = 1; x < gw - 1; x++) { i = y * gw + x; if (!on[i]) continue; var c = on[i - 1] + on[i + 1] + on[i - gw] + on[i + gw]; if (c < 3) continue; hit++; rs += P[i]; rn += M[i]; box = [Math.min(box[0], x * st), Math.min(box[1], y * st), Math.max(box[2], x * st + st), Math.max(box[3], y * st + st)]; }
+        best = { cells: { on: tidy(on, gw, gh), w: gw, h: gh, st: st }, sum: sum, sx: sx, sy: sy, box: box[2] < 0 ? null : box, share: can ? hit / can : 0, r: rn ? rs / rn : sum / tot };
+      }); });
+      return best;
+    }
+    return { flatten: flatten, fit: fit, levels: levels, film: film, flip: flip, ratio: ratio, where: where, pick: pick };
+  })();
+  function backgrounds(job, say) {
+    var N = job.pics.length, boxes = job.boxes || [], known = {}, tries = {}, out = [], P = job.pics.map(function (p, i) {
+      say("Reading the background of picture " + (i + 1) + " of " + N);
+      var g = Grain.pick(toGray(p), 1000); g.rgb = null; g.flat = Grain.flatten(g, 0.8, 7, 0.2);
+      var mine = boxes.filter(function (b) { return b.pic === i; }), F = g.flat, k = g.w / p.width, probe = F;
+      if (mine.length) {
+        probe = { w: F.w, h: F.h, z: new Float32Array(F.z.length), m: new Float32Array(F.m.length), n: 0, d: F.d };
+        for (var q = 0; q < F.z.length; q++) { var x = (q % F.w) / k, y = ((q / F.w) | 0) / k; if (mine.some(function (b) { b = b.box; return x > b[0] && x < b[2] && y > b[1] && y < b[3]; })) { probe.z[q] = F.z[q]; probe.m[q] = F.m[q]; probe.n += F.m[q]; } }
+      }
+      return { g: g, f: F, probe: probe, boxed: mine.length > 0, k: k };
+    });
+    var todo = [], i, j;
+    for (i = 0; i < N; i++) for (j = 0; j < N; j++) if (boxes.length ? P[i].boxed && (i !== j || true) && !(P[j].boxed && j < i) : j >= i) todo.push([i, j]);
+    todo.forEach(function (t, n) {
+      if (n % 4 === 0) say("Comparing backgrounds" + (todo.length > 1 ? " (" + (n + 1) + " of " + todo.length + ")" : ""));
+      var A = P[t[0]], B = P[t[1]], self = t[0] === t[1], best = null, a = A.probe, b = B.f, k = 1, fx = 0, fy = 0;
+      if (a.n < 700 || b.n < 700) return;
+      function use(p, bb, x, y, bar) { if (p && p.z > bar && (!best || p.z > best.p.z)) best = { p: p, a: a, b: bb, k: 1, fx: x, fy: y }; }
+      use(Grain.fit(a, b, 1, self)[0], b, 0, 0, self ? 8.5 : 7.5);
+      if (!best) [[1, 0], [0, 1], [1, 1]].forEach(function (f) {
+        b.flips = b.flips || {}; var key = f.join(""), F = b.flips[key] || (b.flips[key] = Grain.flip(b, f[0], f[1]));
+        if (N > 12) return;              // many pictures: skip mirrored backgrounds
+        use(Grain.fit(a, F, 1, false)[0], F, f[0], f[1], 9);
+      });
+      var differ = Math.abs(A.g.w / B.g.w - 1) > 0.02 || Math.abs(A.g.h / B.g.h - 1) > 0.02;
+      if (!best && !self && differ && !A.boxed) {
+        var key = [A.g.w, A.g.h, B.g.w, B.g.h].join(), R = null;
+        if (known[key]) R = Grain.ratio(A.g, B.g, known[key]);
+        if (!(R && R.p.z > 8.5) && (tries[key] = (tries[key] || 0) + 1) <= (N > 8 ? 2 : 6)) { say("Trying different sizes" + (todo.length > 1 ? " (" + (n + 1) + " of " + todo.length + ")" : "")); R = Grain.ratio(A.g, B.g); }
+        if (R && R.p.z > 9) { best = { p: R.p, a: R.a, b: R.b, k: R.k, fx: 0, fy: 0, scaled: true }; known[key] = [R.k]; }
+      }
+      if (!best) return;
+      var w = Grain.where(best.a, best.b, best.p); if (!w || !w.box) return;
+      w = Grain.film(best.a, best.b, w); if (!w) return;
+      var lv = Grain.levels(best.a, best.b, w);
+      if (Math.min(lv[0][1] - lv[0][0], lv[1][1] - lv[1][0]) < 5.5) return;      // solid gray, such as bars in a plot
+      // A canvas -> A working -> offset (and mirror) -> B working -> B canvas
+      var ka = best.a.w / job.pics[t[0]].width, la = best.a.h / job.pics[t[0]].height, kb = best.b.w / job.pics[t[1]].width, lb = best.b.h / job.pics[t[1]].height;
+      var T = best.fx ? [-ka / kb, 0, (best.b.w - w.sx) / kb, 0, 0, 0] : [ka / kb, 0, w.sx / kb, 0, 0, 0];
+      T[4] = best.fy ? -la / lb : la / lb; T[5] = best.fy ? (best.b.h - w.sy) / lb : w.sy / lb;
+      var ca = tint(job.pics[t[0]], w.cells, ka, la, null), cb = tint(job.pics[t[1]], w.cells, ka, la, T);
+      // colored or dark, in one figure: usually the channels of one microscope field
+      var field = self ? Math.max(ca.c, cb.c) > 12 || Math.min(ca.v, cb.v) < 60 : Math.hypot(ca.r - cb.r, ca.b - cb.b) > 14;
+      out.push({ kind: field ? "field" : "background", a: t[0], b: t[1], T: T, box: [w.box[0] / ka, w.box[1] / la, w.box[2] / ka, w.box[3] / la], z: best.p.z, r: w.r, share: w.share, how: describe(T), gain: 1, bias: 0, la: lv[0], lb: lv[1], cells: { on: w.cells.on, w: w.cells.w, h: w.cells.h, sx: w.cells.st / ka, sy: w.cells.st / la }, area: 0 });
+      say(null, tree(out, N));
+    });
+    return { matches: tree(out, N), blank: P.filter(function (p) { return p.f.n < 0.03 * p.f.z.length || p.f.n < 700; }).length };
+  }
+  // mean brightness and color of the shared cells
+  function tint(p, c, ka, la, T) {
+    var v = 0, k = 0, r = 0, b = 0, n = 0;
+    for (var i = 0; i < c.on.length; i++) { if (!c.on[i]) continue; var x = (i % c.w + 0.5) * c.st / ka, y = (((i / c.w) | 0) + 0.5) * c.st / la; if (T) { var q = T[0] * x + T[1] * y + T[2]; y = T[3] * x + T[4] * y + T[5]; x = q; } x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= p.width || y >= p.height) continue; var o = (y * p.width + x) * 4, d = p.data, m = (d[o] + d[o + 1] + d[o + 2]) / 3; v += m; k += Math.max(d[o], d[o + 1], d[o + 2]) - Math.min(d[o], d[o + 1], d[o + 2]); r += d[o] - m; b += d[o + 2] - m; n++; }
+    n = n || 1; return { v: v / n, c: k / n, r: r / n, b: b / n };
+  }
+  // ten blots with one background make 45 pairs; keep only enough links to connect each group
+  function tree(list, N) {
+    var g = [], keep = [], i; for (i = 0; i < N; i++) g.push(i);
+    list.slice().sort(function (p, q) { return q.z - p.z; }).forEach(function (m) { if (m.a === m.b) { keep.push(m); return; } var x = g[m.a], y = g[m.b]; if (x === y) return; for (i = 0; i < N; i++) if (g[i] === y) g[i] = x; keep.push(m); });
+    keep.forEach(function (m) { m.group = []; for (i = 0; i < N; i++) if (g[i] === g[m.a]) m.group.push(i); });
+    return keep.sort(function (p, q) { return q.group.length - p.group.length || p.group[0] - q.group[0] || q.z - p.z; });
+  }
+
   /* ---------- the whole job ----------
-     job = { pics: [ImageData], boxes: [{ pic, box }], panels: bool, mode: "copies" | "splices" }
+     job = { pics: [ImageData], boxes: [{ pic, box }], panels: bool, mode: "copies" | "backgrounds" | "splices" }
      Coordinates go in and come out in canvas pixels of the pictures as given. */
   var WORK = 1600;
   function run(job, say) {
     say = say || function () {};
     var N = job.pics.length, boxes = job.boxes || [], out = [], pre = [];
+    if (job.mode === "backgrounds") return backgrounds(job, say);
     if (job.mode === "splices") {
       job.pics.forEach(function (p, i) {
         var mine = boxes.filter(function (b) { return b.pic === i; });
