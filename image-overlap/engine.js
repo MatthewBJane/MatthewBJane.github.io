@@ -1,0 +1,535 @@
+/* Image Overlap Finder: the matching engine (no dependencies).
+   OverlapEngine() is self-contained, so overlap.js can turn it into a Web Worker
+   from its source text, and Node can load it for tests.
+
+   1. SIFT keypoints and descriptors (Lowe, 2004) with RootSIFT scaling.
+      A mirrored descriptor is a reordering of the original one, so flipped
+      copies are searched without processing a flipped image.
+   2. Each keypoint match proposes a position, rotation and scale. The proposal
+      that the most other matches agree with is refined to a full affine map.
+   3. The pixels decide: the map is refined on brightness directly, and the
+      region is wherever the two pieces are locally correlated. */
+function OverlapEngine() {
+  "use strict";
+
+  /* ---------- image helpers (gray = {w, h, d: Float32Array, 0..255}) ---------- */
+  function toGray(img) {
+    var n = img.width * img.height, d = new Float32Array(n), p = img.data;
+    for (var i = 0, j = 0; i < n; i++, j += 4) d[i] = 0.299 * p[j] + 0.587 * p[j + 1] + 0.114 * p[j + 2];
+    return { w: img.width, h: img.height, d: d };
+  }
+  function blur(g, sigma) {
+    if (sigma < 0.3) return g;
+    var r = Math.ceil(sigma * 3.5), k = new Float32Array(2 * r + 1), s = 0, i, x, y;
+    for (i = -r; i <= r; i++) s += (k[i + r] = Math.exp(-i * i / (2 * sigma * sigma)));
+    for (i = 0; i < k.length; i++) k[i] /= s;
+    var w = g.w, h = g.h, src = g.d, tmp = new Float32Array(w * h), out = new Float32Array(w * h), v, row;
+    for (y = 0; y < h; y++) {
+      row = y * w;
+      for (x = 0; x < w; x++) {
+        v = 0;
+        if (x >= r && x < w - r) for (i = -r; i <= r; i++) v += k[i + r] * src[row + x + i];
+        else for (i = -r; i <= r; i++) v += k[i + r] * src[row + Math.min(w - 1, Math.max(0, x + i))];
+        tmp[row + x] = v;
+      }
+    }
+    for (y = 0; y < h; y++) {
+      row = y * w;
+      for (i = -r; i <= r; i++) {
+        var o = Math.min(h - 1, Math.max(0, y + i)) * w, kk = k[i + r];
+        for (x = 0; x < w; x++) out[row + x] += kk * tmp[o + x];
+      }
+    }
+    return { w: w, h: h, d: out };
+  }
+  function resize(g, w, h) {
+    var out = new Float32Array(w * h), fx = g.w / w, fy = g.h / h;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      out[y * w + x] = sample(g, Math.min(g.w - 1.001, Math.max(0, (x + 0.5) * fx - 0.5)), Math.min(g.h - 1.001, Math.max(0, (y + 0.5) * fy - 0.5)));
+    }
+    return { w: w, h: h, d: out };
+  }
+  function sample(g, x, y) {
+    var x0 = x | 0, y0 = y | 0, a = x - x0, b = y - y0, i = y0 * g.w + x0, d = g.d;
+    return (1 - b) * ((1 - a) * d[i] + a * d[i + 1]) + b * ((1 - a) * d[i + g.w] + a * d[i + g.w + 1]);
+  }
+
+  /* ---------- SIFT ---------- */
+  var S = 3, SIG0 = 1.6;
+  function sift(gray, cap) {
+    var F = features(gray, cap, 0.02);
+    return F.n < 800 ? features(gray, cap, 0.005) : F;      // faint images need a lower bar
+  }
+  function features(gray, cap, contrast) {
+    // sx, sy: working pixels per original pixel
+    var sx = 1, sy = 1, base = gray, assumed = 0.5;
+    if (Math.max(gray.w, gray.h) < 700) { base = resize(gray, gray.w * 2, gray.h * 2); sx = sy = 2; assumed = 1; }
+    base = blur(base, Math.sqrt(SIG0 * SIG0 - assumed * assumed));
+    var kps = [], oct = 0, scale = 1, i, k = Math.pow(2, 1 / S);
+    while (Math.min(base.w, base.h) >= 20 && oct < 7) {
+      var G = [base], D = [];
+      for (i = 1; i < S + 3; i++) {
+        var prev = SIG0 * Math.pow(k, i - 1);
+        G.push(blur(G[i - 1], prev * Math.sqrt(k * k - 1)));
+        var d = new Float32Array(base.w * base.h), a = G[i].d, b = G[i - 1].d;
+        for (var q = 0; q < d.length; q++) d[q] = a[q] - b[q];
+        D.push(d);
+      }
+      extrema(G, D, scale, kps, contrast);
+      var nx = base.w >> 1, ny = base.h >> 1, half = new Float32Array(nx * ny), g2 = G[S];
+      for (var y = 0; y < ny; y++) for (var x = 0; x < nx; x++) half[y * nx + x] = g2.d[2 * y * g2.w + 2 * x];
+      base = { w: nx, h: ny, d: half };
+      scale *= 2; oct++;
+    }
+    // keep the strongest, spread over the image so one busy panel can't use them all
+    if (kps.length > cap) {
+      var W = gray.w * sx, H = gray.h * sy, T = 8, bins = {};
+      kps.sort(function (p, q) { return q.c - p.c; });
+      kps.forEach(function (p) {
+        var key = Math.floor(p.x / W * T) + "_" + Math.floor(p.y / H * T);
+        p.rank = (bins[key] = (bins[key] || 0) + 1);
+      });
+      kps.sort(function (p, q) { return p.rank - q.rank; });
+      kps.length = cap;
+    }
+    var n = kps.length, F = { n: n, x: new Float32Array(n), y: new Float32Array(n), s: new Float32Array(n), t: new Float32Array(n), d: new Float32Array(n * 128) };
+    for (i = 0; i < n; i++) {
+      var p = kps[i];
+      descriptor(p, F.d, i * 128);
+      // pixel centers: an octave pixel u sits at u * scale of the working image
+      F.x[i] = (p.x + 0.5) / sx - 0.5; F.y[i] = (p.y + 0.5) / sy - 0.5;
+      F.s[i] = p.s / sx; F.t[i] = p.t;
+      p.g = null;
+    }
+    return F;
+  }
+  function extrema(G, D, scale, out, contrast) {
+    var w = G[0].w, h = G[0].h, thr = contrast / S * 255, B = 6, l, x, y;
+    for (l = 1; l <= S; l++) {
+      var c = D[l], lo = D[l - 1], hi = D[l + 1];
+      for (y = B; y < h - B; y++) for (x = B; x < w - B; x++) {
+        var i = y * w + x, v = c[i];
+        if (v < thr * 0.8 && v > -thr * 0.8) continue;
+        if (!isExt(v, c, lo, hi, i, w)) continue;
+        var dx = (c[i + 1] - c[i - 1]) / 2, dy = (c[i + w] - c[i - w]) / 2;
+        var dxx = c[i + 1] + c[i - 1] - 2 * v, dyy = c[i + w] + c[i - w] - 2 * v;
+        var dxy = (c[i + w + 1] - c[i + w - 1] - c[i - w + 1] + c[i - w - 1]) / 4;
+        var tr = dxx + dyy, det = dxx * dyy - dxy * dxy;
+        if (det <= 0 || tr * tr / det > 12.1) continue;                       // edges
+        var ox = -(dyy * dx - dxy * dy) / det, oy = -(dxx * dy - dxy * dx) / det;
+        if (Math.abs(ox) > 1 || Math.abs(oy) > 1) continue;
+        var ds = (hi[i] - lo[i]) / 2, dss = hi[i] + lo[i] - 2 * v;
+        var os = dss ? Math.max(-0.5, Math.min(0.5, -ds / dss)) : 0;
+        var con = Math.abs(v + 0.5 * (dx * ox + dy * oy + ds * os));
+        if (con < thr) continue;
+        var sig = SIG0 * Math.pow(2, (l + os) / S), ang = orientations(G[l], x, y, sig);
+        for (var a = 0; a < ang.length; a++) out.push({ x: (x + ox) * scale, y: (y + oy) * scale, s: sig * scale, t: ang[a], c: con, g: G[l], ux: x + ox, uy: y + oy, us: sig });
+      }
+    }
+  }
+  function isExt(v, c, lo, hi, i, w) {
+    var dy, dx, j;
+    if (v > 0) {
+      for (dy = -w; dy <= w; dy += w) for (dx = -1; dx <= 1; dx++) { j = i + dy + dx; if (lo[j] >= v || hi[j] >= v || (j !== i && c[j] >= v)) return false; }
+    } else {
+      for (dy = -w; dy <= w; dy += w) for (dx = -1; dx <= 1; dx++) { j = i + dy + dx; if (lo[j] <= v || hi[j] <= v || (j !== i && c[j] <= v)) return false; }
+    }
+    return true;
+  }
+  function orientations(g, x, y, sig) {
+    var H = new Float32Array(36), s = 1.5 * sig, r = Math.round(3 * s), w = g.w, d = g.d, i, j, t;
+    for (j = -r; j <= r; j++) for (i = -r; i <= r; i++) {
+      var px = x + i, py = y + j;
+      if (px < 1 || py < 1 || px >= w - 1 || py >= g.h - 1) continue;
+      var q = py * w + px, gx = d[q + 1] - d[q - 1], gy = d[q + w] - d[q - w];
+      var bin = Math.round(Math.atan2(gy, gx) / (2 * Math.PI) * 36 + 36) % 36;
+      H[bin] += Math.sqrt(gx * gx + gy * gy) * Math.exp(-(i * i + j * j) / (2 * s * s));
+    }
+    for (t = 0; t < 2; t++) {
+      var P = H.slice();
+      for (i = 0; i < 36; i++) H[i] = (P[(i + 35) % 36] + 2 * P[i] + P[(i + 1) % 36]) / 4;
+    }
+    var m = 0, out = [];
+    for (i = 0; i < 36; i++) m = Math.max(m, H[i]);
+    for (i = 0; i < 36; i++) {
+      var a = H[(i + 35) % 36], b = H[i], c = H[(i + 1) % 36];
+      if (b >= 0.8 * m && b > a && b > c) out.push([b, (i + 0.5 * (a - c) / (a - 2 * b + c)) / 36 * 2 * Math.PI]);
+    }
+    out.sort(function (p, q) { return q[0] - p[0]; });
+    return out.slice(0, 2).map(function (p) { return p[1]; });
+  }
+  function descriptor(p, out, at) {
+    var g = p.g, w = g.w, d = g.d, ct = Math.cos(p.t), st = Math.sin(p.t), hw = 3 * p.us;
+    var r = Math.min(Math.round(hw * Math.SQRT2 * 2.5), Math.max(g.w, g.h)), x0 = Math.round(p.ux), y0 = Math.round(p.uy), i, j;
+    for (j = Math.max(-r, 1 - y0); j <= r && y0 + j < g.h - 1; j++) for (i = Math.max(-r, 1 - x0); i <= r && x0 + i < w - 1; i++) {
+      var rx = x0 + i - p.ux, ry = y0 + j - p.uy;
+      var u = (ct * rx + st * ry) / hw, v = (-st * rx + ct * ry) / hw, cb = u + 1.5, rb = v + 1.5;
+      if (cb <= -1 || cb >= 4 || rb <= -1 || rb >= 4) continue;
+      var q = (y0 + j) * w + x0 + i, gx = d[q + 1] - d[q - 1], gy = d[q + w] - d[q - w];
+      var mag = Math.sqrt(gx * gx + gy * gy) * Math.exp(-(u * u + v * v) / 8);
+      var ob = (Math.atan2(gy, gx) - p.t) / (2 * Math.PI) * 8; ob = ((ob % 8) + 8) % 8;
+      var c0 = Math.floor(cb), r0 = Math.floor(rb), o0 = Math.floor(ob), fc = cb - c0, fr = rb - r0, fo = ob - o0;
+      for (var a = 0; a < 2; a++) {
+        var R = r0 + a; if (R < 0 || R > 3) continue;
+        var mr = mag * (a ? fr : 1 - fr);
+        for (var b = 0; b < 2; b++) {
+          var C = c0 + b; if (C < 0 || C > 3) continue;
+          var mc = mr * (b ? fc : 1 - fc), k = at + (R * 4 + C) * 8;
+          out[k + (o0 & 7)] += mc * (1 - fo); out[k + ((o0 + 1) & 7)] += mc * fo;
+        }
+      }
+    }
+    var s = 0, z;
+    for (z = 0; z < 128; z++) s += out[at + z] * out[at + z];
+    s = Math.sqrt(s) || 1;
+    var l1 = 0;
+    for (z = 0; z < 128; z++) l1 += (out[at + z] = Math.min(0.2, out[at + z] / s));
+    for (z = 0; z < 128; z++) out[at + z] = Math.sqrt(out[at + z] / (l1 || 1));   // RootSIFT
+  }
+  // the same features as they would be in a left-right mirrored image (x -> -x)
+  function mirror(F) {
+    var M = { n: F.n, x: new Float32Array(F.n), y: F.y, s: F.s, t: new Float32Array(F.n), d: new Float32Array(F.d.length) };
+    for (var i = 0; i < F.n; i++) {
+      M.x[i] = -F.x[i]; M.t[i] = Math.PI - F.t[i];
+      for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) for (var o = 0; o < 8; o++)
+        M.d[i * 128 + (r * 4 + c) * 8 + o] = F.d[i * 128 + ((3 - r) * 4 + c) * 8 + ((8 - o) & 7)];
+    }
+    return M;
+  }
+
+  /* ---------- matching: nearest neighbors, with a ratio test that allows several copies ---------- */
+  function match(A, B, self, flip, out) {
+    var K = 4, bd = new Float32Array(K), bi = new Int32Array(K), a = A.d, b = B.d, i, j, z, k;
+    for (i = 0; i < A.n; i++) {
+      bd.fill(9); bi.fill(-1);
+      var ia = i * 128, ax = A.x[i], ay = A.y[i], near = self ? Math.max(16, 3 * A.s[i]) : 0; near *= near;
+      for (j = 0; j < B.n; j++) {
+        var jb = j * 128, s = 0, e, lim = bd[K - 1];
+        if (self) { var ex = (flip ? -B.x[j] : B.x[j]) - ax, ey = B.y[j] - ay; if (ex * ex + ey * ey < near) continue; }
+        for (z = 0; z < 128 && s < lim; z += 16) {
+          for (k = z; k < z + 16; k += 4) {
+            e = a[ia + k] - b[jb + k]; s += e * e; e = a[ia + k + 1] - b[jb + k + 1]; s += e * e;
+            e = a[ia + k + 2] - b[jb + k + 2]; s += e * e; e = a[ia + k + 3] - b[jb + k + 3]; s += e * e;
+          }
+        }
+        if (s >= lim) continue;
+        for (k = K - 1; k > 0 && bd[k - 1] > s; k--) { bd[k] = bd[k - 1]; bi[k] = bi[k - 1]; }
+        bd[k] = s; bi[k] = j;
+      }
+      for (k = 0; k < K - 1; k++) {
+        if (bi[k] < 0 || bd[k] > 0.4) break;
+        // next neighbor that is somewhere else (one spot can hold two keypoints)
+        var nx = k + 1;
+        while (nx < K && bi[nx] >= 0 && Math.abs(B.x[bi[nx]] - B.x[bi[k]]) + Math.abs(B.y[bi[nx]] - B.y[bi[k]]) < 6) nx++;
+        if (nx >= K || bd[k] < 0.68 * bd[nx]) {
+          for (z = 0; z <= k; z++) out.push(pair(A, i, B, bi[z], flip));
+          break;
+        }
+      }
+    }
+  }
+  function pair(A, i, B, j, flip) {
+    // similarity A -> B (B possibly mirrored), then undo the mirror
+    var sc = B.s[j] / A.s[i], th = B.t[j] - A.t[i], c = sc * Math.cos(th), s = sc * Math.sin(th), m = flip ? -1 : 1;
+    var bx = m * B.x[j], by = B.y[j], ax = A.x[i], ay = A.y[i], T = [m * c, -m * s, 0, s, c, 0];
+    T[2] = bx - T[0] * ax - T[1] * ay; T[5] = by - T[3] * ax - T[4] * ay;
+    return { ax: ax, ay: ay, bx: bx, by: by, r: Math.max(A.s[i], B.s[j]), flip: flip, T: T, used: false };
+  }
+
+  /* ---------- affine maps: [a b c d e f], x' = ax + by + c, y' = dx + ey + f ---------- */
+  function invert(T) {
+    var D = T[0] * T[4] - T[1] * T[3], a = T[4] / D, b = -T[1] / D, d = -T[3] / D, e = T[0] / D;
+    return [a, b, -(a * T[2] + b * T[5]), d, e, -(d * T[2] + e * T[5])];
+  }
+  function singular(T) {
+    var a = T[0], b = T[1], c = T[3], d = T[4], p = Math.hypot(a + d, c - b) / 2, q = Math.hypot(a - d, c + b) / 2;
+    return [p + q, Math.abs(p - q)];
+  }
+  function sane(T) { var s = singular(T); return s[1] > 0.12 && s[0] < 8 && s[0] / s[1] < 3.5; }
+  function solve(M, n) {            // Gaussian elimination on an n x (n+1) row-major array
+    for (var c = 0; c < n; c++) {
+      var p = c, r, k;
+      for (r = c + 1; r < n; r++) if (Math.abs(M[r * (n + 1) + c]) > Math.abs(M[p * (n + 1) + c])) p = r;
+      if (Math.abs(M[p * (n + 1) + c]) < 1e-9) return null;
+      if (p !== c) for (k = 0; k <= n; k++) { var t = M[c * (n + 1) + k]; M[c * (n + 1) + k] = M[p * (n + 1) + k]; M[p * (n + 1) + k] = t; }
+      for (r = 0; r < n; r++) if (r !== c) {
+        var f = M[r * (n + 1) + c] / M[c * (n + 1) + c];
+        if (f) for (k = c; k <= n; k++) M[r * (n + 1) + k] -= f * M[c * (n + 1) + k];
+      }
+    }
+    var x = []; for (c = 0; c < n; c++) x.push(M[c * (n + 1) + n] / M[c * (n + 1) + c]);
+    return x;
+  }
+  function fitAffine(ms) {
+    var mx = 0, my = 0, n = ms.length, i, m;
+    for (i = 0; i < n; i++) { mx += ms[i].ax / n; my += ms[i].ay / n; }
+    var M1 = new Float64Array(12), M2 = new Float64Array(12);
+    for (i = 0; i < n; i++) {
+      m = ms[i]; var v = [m.ax - mx, m.ay - my, 1];
+      for (var r = 0; r < 3; r++) {
+        for (var c = 0; c < 3; c++) { M1[r * 4 + c] += v[r] * v[c]; M2[r * 4 + c] += v[r] * v[c]; }
+        M1[r * 4 + 3] += v[r] * m.bx; M2[r * 4 + 3] += v[r] * m.by;
+      }
+    }
+    var p = solve(M1, 3), q = solve(M2, 3);
+    if (!p || !q) return null;
+    return [p[0], p[1], p[2] - p[0] * mx - p[1] * my, q[0], q[1], q[2] - q[0] * mx - q[1] * my];
+  }
+  function err(T, m) { return Math.hypot(T[0] * m.ax + T[1] * m.ay + T[2] - m.bx, T[3] * m.ax + T[4] * m.ay + T[5] - m.by); }
+  function spots(ms) {              // distinct positions among matches
+    var seen = {}; ms.forEach(function (m) { seen[Math.round(m.ax / 4) + "_" + Math.round(m.ay / 4)] = 1; });
+    return Object.keys(seen).length;
+  }
+
+  function votes(ms, h) {
+    var T = h.T, n = 0, sc = Math.max(1, singular(T)[0]);
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i];
+      if (m.used || m.flip !== h.flip) continue;
+      var dx = m.ax - h.ax, dy = m.ay - h.ay, tol = Math.min(22, 4 + 0.12 * Math.sqrt(dx * dx + dy * dy)) * sc;
+      var ex = T[0] * m.ax + T[1] * m.ay + T[2] - m.bx, ey = T[3] * m.ax + T[4] * m.ay + T[5] - m.by;
+      if (ex * ex + ey * ey < tol * tol) n++;
+    }
+    return n;
+  }
+  function refineMatches(ms, h) {
+    var T = h.T, sc = Math.max(1, singular(T)[0]);
+    var inl = ms.filter(function (m) {
+      return !m.used && m.flip === h.flip && err(T, m) < Math.min(22, 4 + 0.12 * Math.hypot(m.ax - h.ax, m.ay - h.ay)) * sc;
+    });
+    [12, 8, 5, 4, 3.5, 3.5].forEach(function (tol) {
+      if (inl.length < 4) return;
+      var N = fitAffine(inl);
+      if (!N || !sane(N)) { inl = []; return; }
+      T = N; sc = Math.max(1, singular(T)[0]);
+      inl = ms.filter(function (m) { return !m.used && m.flip === h.flip && err(T, m) < tol * sc; });
+    });
+    return inl.length >= 4 ? { T: T, inl: inl } : null;
+  }
+
+  /* ---------- pixels ---------- */
+  // Warp B into A's frame over a box. ok = 0 where B has no pixel.
+  function warp(B, T, x0, y0, w, h) {
+    var d = new Float32Array(w * h), ok = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var X = T[0] * (x + x0) + T[1] * (y + y0) + T[2], Y = T[3] * (x + x0) + T[4] * (y + y0) + T[5];
+      if (X >= 0 && Y >= 0 && X < B.w - 1 && Y < B.h - 1) { d[y * w + x] = sample(B, X, Y); ok[y * w + x] = 1; }
+    }
+    return { d: d, ok: ok };
+  }
+  // Region where A and warped B are locally correlated, grown from the matched points.
+  function region(A, B, T, inl) {
+    var strict = regionAt(A, B, T, inl, 0.92);
+    return strict && strict.n >= 60 ? strict : regionAt(A, B, T, inl, 0.78);
+  }
+  function regionAt(A, B, T, inl, cut) {
+    var w = A.w, h = A.h, W = warp(B, T, 0, 0, w, h), n = (w + 1) * (h + 1), R = 9, ST = 3, gap = 7;
+    var I = [0, 0, 0, 0, 0, 0].map(function () { return new Float64Array(n); });
+    for (var y = 0; y < h; y++) {
+      var r = [0, 0, 0, 0, 0, 0];
+      for (var x = 0; x < w; x++) {
+        var i = y * w + x, a = A.d[i], b = W.d[i];
+        if (W.ok[i]) { r[0]++; r[1] += a; r[2] += b; r[3] += a * a; r[4] += b * b; r[5] += a * b; }
+        for (var k = 0; k < 6; k++) I[k][(y + 1) * (w + 1) + x + 1] = I[k][y * (w + 1) + x + 1] + r[k];
+      }
+    }
+    var gw = Math.floor(w / ST), gh = Math.floor(h / ST), pass = new Uint8Array(gw * gh), s = new Float64Array(6);
+    for (var gy = 0; gy < gh; gy++) for (var gx = 0; gx < gw; gx++) {
+      var cx = gx * ST + 1, cy = gy * ST + 1;
+      if (!W.ok[cy * w + cx]) continue;
+      var xa = Math.max(0, cx - R), xb = Math.min(w, cx + R + 1), ya = Math.max(0, cy - R), yb = Math.min(h, cy + R + 1);
+      for (k = 0; k < 6; k++) s[k] = I[k][yb * (w + 1) + xb] - I[k][ya * (w + 1) + xb] - I[k][yb * (w + 1) + xa] + I[k][ya * (w + 1) + xa];
+      if (s[0] < 0.4 * (xb - xa) * (yb - ya)) continue;
+      var va = s[3] / s[0] - s[1] * s[1] / s[0] / s[0], vb = s[4] / s[0] - s[2] * s[2] / s[0] / s[0], co = s[5] / s[0] - s[1] * s[2] / s[0] / s[0];
+      if (va > 2 && vb > 2 && co > cut * Math.sqrt(va * vb)) pass[gy * gw + gx] = 1;
+    }
+    // components, linked across gaps of up to `gap` grid steps
+    var lab = new Int32Array(gw * gh), best = null, L = 0;
+    inl.forEach(function (m) {
+      var sx = Math.min(gw - 1, Math.max(0, Math.round(m.ax / ST))), sy = Math.min(gh - 1, Math.max(0, Math.round(m.ay / ST)));
+      var at = sy * gw + sx;
+      if (!pass[at] || lab[at]) return;
+      L++; lab[at] = L;
+      var q = [at], C = { n: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1, pts: q };
+      for (var z = 0; z < q.length; z++) {
+        var X = q[z] % gw, Y = (q[z] / gw) | 0; C.n++;
+        if (X < C.x0) C.x0 = X; if (X > C.x1) C.x1 = X; if (Y < C.y0) C.y0 = Y; if (Y > C.y1) C.y1 = Y;
+        // interior points only need their neighbors; edge points look across the gap
+        var edge = !(X && Y && X < gw - 1 && Y < gh - 1 && pass[q[z] - 1] && pass[q[z] + 1] && pass[q[z] - gw] && pass[q[z] + gw]), g = edge ? gap : 1;
+        for (var v = Math.max(0, Y - g); v <= Math.min(gh - 1, Y + g); v++) for (var u = Math.max(0, X - g); u <= Math.min(gw - 1, X + g); u++) {
+          var o = v * gw + u; if (pass[o] && !lab[o]) { lab[o] = L; q.push(o); }
+        }
+      }
+      if (!best || C.n > best.n) best = C;
+    });
+    if (!best) return null;
+    var sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, N = best.pts.length, pts = new Int32Array(N);
+    best.pts.forEach(function (g, z) {
+      var p = (((g / gw) | 0) * ST + 1) * w + (g % gw) * ST + 1, a = A.d[p], b = W.d[p]; pts[z] = p;
+      sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b;
+    });
+    var cv = sab / N - sa * sb / N / N, sda = Math.sqrt(Math.max(1e-9, saa / N - sa * sa / N / N)), sdb = Math.sqrt(Math.max(1e-9, sbb / N - sb * sb / N / N));
+    return {
+      n: N, area: N * ST * ST, r: cv / sda / sdb, sd: sda, pts: pts,
+      gain: sda / sdb, bias: sa / N - sda / sdb * sb / N,
+      box: [best.x0 * ST, best.y0 * ST, Math.min(w, (best.x1 + 1) * ST), Math.min(h, (best.y1 + 1) * ST)]
+    };
+  }
+  // Gauss-Newton on brightness: gain * B(T x) + bias = A(x)
+  function align(A, B, T, pts, iters) {
+    var step = Math.max(1, Math.floor(pts.length / 15000)), w = A.w, gain = 1, bias = 0, last = Infinity, bestT = T, cx = 0, cy = 0, n = 0, i;
+    for (i = 0; i < pts.length; i += step) { cx += pts[i] % w; cy += (pts[i] / w) | 0; n++; }
+    cx /= n; cy /= n;
+    T = T.slice();
+    for (var it = 0; it < iters; it++) {
+      var M = new Float64Array(72), J = new Float64Array(8), sse = 0, m = 0;
+      for (i = 0; i < pts.length; i += step) {
+        var x = pts[i] % w, y = (pts[i] / w) | 0, X = T[0] * x + T[1] * y + T[2], Y = T[3] * x + T[4] * y + T[5];
+        if (X < 1 || Y < 1 || X >= B.w - 2 || Y >= B.h - 2) continue;
+        var b = sample(B, X, Y), gx = gain * (sample(B, X + 0.5, Y) - sample(B, X - 0.5, Y)), gy = gain * (sample(B, X, Y + 0.5) - sample(B, X, Y - 0.5));
+        var e = A.d[pts[i]] - gain * b - bias, u = (x - cx) / 50, v = (y - cy) / 50;
+        J[0] = gx * u; J[1] = gx * v; J[2] = gx; J[3] = gy * u; J[4] = gy * v; J[5] = gy; J[6] = b / 100; J[7] = 1;
+        for (var r = 0; r < 8; r++) { for (var c = r; c < 8; c++) M[r * 9 + c] += J[r] * J[c]; M[r * 9 + 8] += J[r] * e; }
+        sse += e * e; m++;
+      }
+      if (m < 60) return bestT;
+      if (it > 1) { if (sse / m > last * 1.02) return bestT; if (sse / m > last * 0.9995) return T; }
+      if (it > 0) { last = sse / m; bestT = T.slice(); }
+      for (r = 0; r < 8; r++) { for (c = 0; c < r; c++) M[r * 9 + c] = M[c * 9 + r]; M[r * 9 + r] *= 1.0001; }
+      var p = solve(M, 8);
+      if (!p) return bestT;
+      gain += p[6] / 100; bias += p[7];
+      if (it === 0) continue;                    // brightness first, then shape
+      var a = p[0] / 50, bb = p[1] / 50, d = p[3] / 50, ee = p[4] / 50;
+      T[0] += a; T[1] += bb; T[2] += p[2] - a * cx - bb * cy; T[3] += d; T[4] += ee; T[5] += p[5] - d * cx - ee * cy;
+      if (!sane(T)) return bestT;
+    }
+    return bestT;
+  }
+  // blur both to the resolution of the coarser one, so that only content differs
+  function levels(A, B, T, sig) {
+    var s = Math.sqrt(Math.abs(T[0] * T[4] - T[1] * T[3])), up = s > 1 ? s : 1, dn = s < 1 ? 1 / s : 1;
+    return [blur(A, sig * dn), blur(B, sig * up)];
+  }
+
+  function describe(T) {
+    var det = T[0] * T[4] - T[1] * T[3], s = singular(T), flip = det < 0, best = null;
+    function rot(a, b, c, d) { return Math.atan2(c - b, a + d) * 180 / Math.PI; }
+    if (!flip) best = { flip: "", angle: rot(T[0], T[1], T[3], T[4]) };
+    else {
+      var h = rot(-T[0], T[1], -T[3], T[4]), v = rot(T[0], -T[1], T[3], -T[4]);
+      best = Math.abs(h) <= Math.abs(v) + 1e-6 ? { flip: "horizontal", angle: h } : { flip: "vertical", angle: v };
+    }
+    best.scale = Math.sqrt(Math.abs(det)); best.stretch = s[0] / s[1];
+    return best;
+  }
+
+  /* ---------- the search ---------- */
+  function collect(A, B, single, view, ms, say) {
+    say("Looking for copies" + view);
+    match(A, B, single, false, ms);
+    say("Looking for flipped copies" + view);
+    match(A, mirror(B), single, true, ms);
+  }
+  function squash(g, ax, f) {       // features of B compressed along one axis, in B's own coordinates
+    var pre = blur(g, 0.5 / f), w = ax ? g.w : Math.round(g.w * f), h = ax ? Math.round(g.h * f) : g.h;
+    return { img: resize(pre, w, h), fx: g.w / w, fy: g.h / h };
+  }
+  function accept(ms, A, B, single, found, minVotes) {
+    var fails = 0;
+    ms.forEach(function (m) { m.v = -1; });
+    while (found.length < 8 && fails < 14) {
+      var best = null;
+      // votes only fall as matches are used up, so old counts are upper bounds
+      ms.sort(function (p, q) { return (q.v < 0 ? 1e9 : q.v) - (p.v < 0 ? 1e9 : p.v); });
+      for (var i = 0; i < ms.length; i++) {
+        var m = ms[i];
+        if (m.used || m.dead) continue;
+        if (best && m.v >= 0 && m.v <= best.v) break;
+        if (!sane(m.T)) { m.dead = true; continue; }
+        m.v = votes(ms, m);
+        if (!best || m.v > best.v) best = m;
+      }
+      if (!best || best.v < minVotes) return;
+      var got = test(ms, best, A, B, single);
+      if (!got) { best.dead = true; fails++; continue; }
+      // retire every match this map explains, in both directions
+      var Ti = invert(got.T), sc = Math.max(1, singular(got.T)[0]), bx = got.box, hit = 0;
+      ms.forEach(function (q) {
+        function inBox(x, y) { return x > bx[0] - 12 && x < bx[2] + 12 && y > bx[1] - 12 && y < bx[3] + 12; }
+        var fwd = inBox(q.ax, q.ay) && err(got.T, q) < 8 * sc;
+        var X = Ti[0] * q.ax + Ti[1] * q.ay + Ti[2], Y = Ti[3] * q.ax + Ti[4] * q.ay + Ti[5];
+        var back = single && inBox(q.bx, q.by) && Math.hypot(X - q.bx, Y - q.by) < 8 * Math.max(1, 1 / singular(got.T)[1]);
+        if (fwd || back) { if (!q.used) hit++; q.used = true; }
+      });
+      if (!hit) best.dead = true;
+      if (!found.some(function (f) { return same(f, got, single); })) found.push(got); else fails++;
+    }
+  }
+  function overlap(p, q) {
+    var ix = Math.min(p[2], q[2]) - Math.max(p[0], q[0]), iy = Math.min(p[3], q[3]) - Math.max(p[1], q[1]);
+    if (ix <= 0 || iy <= 0) return 0;
+    return ix * iy / Math.min((p[2] - p[0]) * (p[3] - p[1]), (q[2] - q[0]) * (q[3] - q[1]));
+  }
+  function mapBox(T, b) {
+    var xs = [], ys = [];
+    [[0, 1], [2, 1], [2, 3], [0, 3]].forEach(function (c) { var x = b[c[0]], y = b[c[1]]; xs.push(T[0] * x + T[1] * y + T[2]); ys.push(T[3] * x + T[4] * y + T[5]); });
+    return [Math.min.apply(0, xs), Math.min.apply(0, ys), Math.max.apply(0, xs), Math.max.apply(0, ys)];
+  }
+  function same(f, g, single) {
+    var a = overlap(f.box, g.box) > 0.6 && overlap(mapBox(f.T, f.box), mapBox(g.T, g.box)) > 0.6;
+    var b = single && overlap(f.box, mapBox(g.T, g.box)) > 0.6 && overlap(mapBox(f.T, f.box), g.box) > 0.6;
+    return a || b;
+  }
+  function test(ms, h, A, B, single) {
+    var f = refineMatches(ms, h);
+    if (!f || spots(f.inl) < 4) return null;
+    var T = f.T, L = levels(A, B, T, 2.2), R = region(L[0], L[1], T, f.inl);
+    if (!R || R.n < 25) return null;
+    T = align(L[0], L[1], T, R.pts, 15);
+    L = levels(A, B, T, 1);
+    R = region(L[0], L[1], T, f.inl);
+    if (!R || R.n < 25) return null;
+    T = align(L[0], L[1], T, R.pts, 25);
+    R = region(L[0], L[1], T, f.inl);
+    if (!R || R.n < 40 || R.r < 0.92 || R.sd < 2) return null;
+    var inside = f.inl.filter(function (m) { return m.ax >= R.box[0] - 6 && m.ax <= R.box[2] + 6 && m.ay >= R.box[1] - 6 && m.ay <= R.box[3] + 6; });
+    var pt = spots(inside), size = Math.sqrt(Math.abs(T[0] * T[4] - T[1] * T[3]));
+    if (pt < 4) return null;
+    if (pt < 10 && (R.r < 0.95 || size > 2.5 || size < 0.4)) return null;    // weaker evidence needs more points
+    if (single && overlap(R.box, mapBox(T, R.box)) > 0.5) return null;       // a piece matched to itself (symmetry)
+    return { T: T, box: R.box, area: R.area, r: R.r, gain: R.gain, bias: R.bias, points: inside.length, how: describe(T) };
+  }
+
+  function find(imgA, imgB, say) {
+    say = say || function () {};
+    var single = !imgB, A = toGray(imgA), B = single ? A : toGray(imgB), cap = 4000;
+    say("Finding features");
+    var FA = sift(A, cap), FB = single ? FA : sift(B, cap), found = [], ms = [];
+    collect(FA, FB, single, "", ms, say);
+    say("Checking the pixels");
+    accept(ms, A, B, single, found, 5);
+    if (!found.length) {
+      // strongly stretched copies: compare with squashed versions of the image
+      var more = ms.slice();
+      more.forEach(function (m) { m.dead = false; });
+      [[0, 0.6], [1, 0.6]].forEach(function (q) {
+        var s = squash(B, q[0], q[1]), F = sift(s.img, 2500), part = [];
+        collect(FA, F, false, " that were stretched", part, say);
+        part.forEach(function (m) {     // squashed coordinates -> B
+          var T = m.T; m.bx = (m.bx + 0.5) * s.fx - 0.5; m.by = (m.by + 0.5) * s.fy - 0.5;
+          m.T = [T[0] * s.fx, T[1] * s.fx, 0, T[3] * s.fy, T[4] * s.fy, 0];
+          m.T[2] = m.bx - m.T[0] * m.ax - m.T[1] * m.ay; m.T[5] = m.by - m.T[3] * m.ax - m.T[4] * m.ay;
+          if (!single || Math.hypot(m.bx - m.ax, m.by - m.ay) > 16) more.push(m);
+        });
+      });
+      say("Checking the pixels");
+      accept(more, A, B, single, found, 5);
+    }
+    found.sort(function (p, q) { return q.area - p.area; });
+    return { matches: found, features: [FA.n, FB.n] };
+  }
+
+  return { find: find, invert: invert, describe: describe, mapBox: mapBox };
+}
+if (typeof module !== "undefined") module.exports = OverlapEngine;

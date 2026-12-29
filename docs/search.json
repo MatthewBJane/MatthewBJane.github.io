@@ -663,5 +663,33 @@
     "title": "Matthew B. Jané, PhD",
     "section": "Professional Service",
     "text": "Professional Service\n\nPeer review: Psychological Bulletin, Collabra: Psychology, British Journal of Psychology, The Unjournal.\n\n\nMemberships: Science Integrity Alliance."
+  },
+  {
+    "objectID": "image-overlap.html",
+    "href": "image-overlap.html",
+    "title": "Image Overlap Finder",
+    "section": "",
+    "text": "Scientific images sometimes contain the same piece twice, or share a piece with another image that is supposed to show something else. Add one image to look for repeated pieces within it, or two images to look for overlap between them. Pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones Elisabeth Bik makes to show image duplication. Your images are not uploaded anywhere, because the search runs in your browser."
+  },
+  {
+    "objectID": "image-overlap.html#reading-the-output",
+    "href": "image-overlap.html#reading-the-output",
+    "title": "Image Overlap Finder",
+    "section": "Reading the output",
+    "text": "Reading the output\n\nSubtract turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.\nOverlay puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.\nCorrelation is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The region is chosen because its pixels agree, so read this as a description of the match and not as a test.\nMatch brightness and contrast adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values."
+  },
+  {
+    "objectID": "image-overlap.html#what-a-match-means",
+    "href": "image-overlap.html#what-a-match-means",
+    "title": "Image Overlap Finder",
+    "section": "What a match means",
+    "text": "What a match means\nA match shows that two pieces of an image look the same. It doesn’t show why. Some repeats are expected, such as axis labels, logos, repeating patterns, and a control panel that is openly reused. Check the figure legend before drawing a conclusion.\nFinding nothing doesn’t mean that nothing was copied. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed, and it can struggle with western blot bands because they have little texture. Use the highest-resolution version of a figure that you can get. Images over 1,600 pixels are scaled down, so crop a large figure to the panels you care about."
+  },
+  {
+    "objectID": "image-overlap.html#how-it-works",
+    "href": "image-overlap.html#how-it-works",
+    "title": "Image Overlap Finder",
+    "section": "How it works",
+    "text": "How it works\nThe app finds distinctive points in the image and describes the surroundings of each one in a way that doesn’t depend on its size or rotation (SIFT; Lowe, 2004). It compares every point with every other point, and again with mirrored versions. When several pairs of points agree on one affine transformation, meaning one combination of shift, rotation, resizing, stretch, and flip, the app lines the two pieces up and refines the fit on the pixels themselves. The match is the area where the aligned pixels are locally correlated."
   }
 ]

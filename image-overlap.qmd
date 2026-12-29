@@ -1,0 +1,89 @@
+---
+title: "Image Overlap Finder"
+description: "Finds repeated pieces within one image, or between two images, even when a piece has been flipped, rotated, or stretched, and makes a GIF that shows the overlap."
+toc: false
+page-layout: full
+resources:
+  - image-overlap/engine.js
+  - image-overlap/gif.js
+  - image-overlap/overlap.js
+  - image-overlap/overlap.css
+  - artifact-simulator/simulator.css
+---
+
+Scientific images sometimes contain the same piece twice, or share a piece with another image that is supposed to show something else. Add one image to look for repeated pieces within it, or two images to look for overlap between them. Pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones [Elisabeth Bik](https://scienceintegritydigest.com) makes to show image duplication. Your images are not uploaded anywhere, because the search runs in your browser.
+
+```{=html}
+<link rel="stylesheet" href="artifact-simulator/simulator.css">
+<link rel="stylesheet" href="image-overlap/overlap.css">
+<div class="as-app sim-page" id="io-app">
+  <div class="as-body">
+    <div class="as-controls">
+      <div class="io-file">
+        <label class="io-slot"><input type="file" accept="image/*" multiple><span class="io-thumb"></span><span class="io-name">Choose an image</span><span class="io-hint">or drop or paste it here</span></label>
+        <button type="button" class="io-clear" aria-label="Remove the first image" hidden>×</button>
+      </div>
+      <div class="io-file">
+        <label class="io-slot"><input type="file" accept="image/*"><span class="io-thumb"></span><span class="io-name">Second image (optional)</span><span class="io-hint">or drop or paste it here</span></label>
+        <button type="button" class="io-clear" aria-label="Remove the second image" hidden>×</button>
+      </div>
+      <div class="as-key">Try an example</div>
+      <div class="io-try">
+        <button type="button" class="btn btn-secondary io-ex1">One image</button>
+        <button type="button" class="btn btn-secondary io-ex2">Two images</button>
+      </div>
+      <div class="as-group">
+        <div class="as-field io-whole" hidden>
+          <span class="as-field-label">What moves</span>
+          <div class="as-seg" role="radiogroup" aria-label="What moves">
+            <label><input type="radio" name="io-what" value="whole" checked>Whole image</label>
+            <label><input type="radio" name="io-what" value="piece">Matching piece</label>
+          </div>
+        </div>
+        <div class="io-opt"><span id="io-l1">Zoom in on the match</span><label class="as-switch"><input type="checkbox" data-opt="zoom" aria-labelledby="io-l1" checked><span>On</span></label></div>
+        <div class="io-opt"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked><span>On</span></label></div>
+      </div>
+    </div>
+    <div class="as-output">
+      <p class="io-status" role="status"></p>
+      <div class="io-result">
+        <div class="as-toolbar">
+          <div class="as-seg" role="radiogroup" aria-label="Animation">
+            <label><input type="radio" name="io-mode" value="subtract" checked>Subtract</label>
+            <label><input type="radio" name="io-mode" value="overlay">Overlay</label>
+          </div>
+          <div class="as-actions"><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
+        </div>
+        <div class="io-list"><div class="as-seg" role="radiogroup" aria-label="Matches found"></div></div>
+        <div class="as-stats"></div>
+        <canvas class="io-canvas" role="img" width="1280" height="800"></canvas>
+        <div class="io-bar">
+          <button type="button" class="btn btn-secondary io-play">Pause</button>
+          <input type="range" class="io-time" min="0" max="1000" value="0" aria-label="Position in the animation">
+        </div>
+        <p class="io-say"></p>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="image-overlap/engine.js"></script>
+<script src="image-overlap/gif.js"></script>
+<script src="image-overlap/overlap.js"></script>
+```
+
+## Reading the output
+
+- *Subtract* turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.
+- *Overlay* puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.
+- *Correlation* is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The region is chosen because its pixels agree, so read this as a description of the match and not as a test.
+- *Match brightness and contrast* adjusts the moving piece with one linear fit, since copies are often lightened or darkened. Turn it off to see the original values.
+
+## What a match means
+
+A match shows that two pieces of an image look the same. It doesn't show why. Some repeats are expected, such as axis labels, logos, repeating patterns, and a control panel that is openly reused. Check the figure legend before drawing a conclusion.
+
+Finding nothing doesn't mean that nothing was copied. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed, and it can struggle with western blot bands because they have little texture. Use the highest-resolution version of a figure that you can get. Images over 1,600 pixels are scaled down, so crop a large figure to the panels you care about.
+
+## How it works
+
+The app finds distinctive points in the image and describes the surroundings of each one in a way that doesn't depend on its size or rotation (SIFT; [Lowe, 2004](https://doi.org/10.1023/B:VISI.0000029664.99615.94)). It compares every point with every other point, and again with mirrored versions. When several pairs of points agree on one affine transformation, meaning one combination of shift, rotation, resizing, stretch, and flip, the app lines the two pieces up and refines the fit on the pixels themselves. The match is the area where the aligned pixels are locally correlated.
