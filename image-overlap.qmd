@@ -21,7 +21,7 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
     <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
     <button type="button" role="tab" class="as-tab" data-tab="blots" aria-selected="false">Western blots</button>
     <button type="button" role="tab" class="as-tab" data-tab="splices" aria-selected="false">Splices</button>
-    <button type="button" role="tab" class="as-tab" data-tab="levels" aria-selected="false">Levels</button>
+    <button type="button" role="tab" class="as-tab" data-tab="levels" aria-selected="false">Enhance</button>
   </div>
   <div class="as-body">
     <div class="as-controls">
@@ -78,6 +78,7 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
         </div>
         <div class="io-opt"><span id="io-l6">Equalize</span><label class="as-switch"><input type="checkbox" class="io-equal" aria-labelledby="io-l6"><span>Off</span></label></div>
         <div class="io-opt"><span id="io-l5">Invert</span><label class="as-switch"><input type="checkbox" class="io-neg" aria-labelledby="io-l5"><span>Off</span></label></div>
+        <div class="io-opt"><span id="io-l7">Show values in the animation</span><label class="as-switch"><input type="checkbox" data-opt="values" aria-labelledby="io-l7" checked><span>On</span></label></div>
         <div class="io-lv-btns"><button type="button" class="btn btn-secondary io-auto">Auto</button><button type="button" class="btn btn-secondary io-reset">Reset</button></div>
       </div>
       <div class="as-group io-find">
@@ -115,8 +116,21 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
       <button type="button" class="btn btn-secondary io-stop" hidden>Stop and show what was found</button>
       <button type="button" class="btn btn-secondary io-more" hidden></button>
       <div class="io-levels">
-        <div class="as-toolbar"><div class="as-actions"><button type="button" class="btn btn-primary io-png">Download PNG</button></div></div>
-        <canvas class="io-lev" role="img" aria-label="The image with adjusted levels" width="600" height="400"></canvas>
+        <div class="as-toolbar">
+          <div class="as-actions" style="margin-left:0">
+            <button type="button" class="btn btn-primary io-near" aria-pressed="false">Zoom to an area</button>
+            <button type="button" class="btn btn-primary io-out" hidden>Zoom out</button>
+          </div>
+          <div class="as-actions">
+            <button type="button" class="btn btn-primary io-png">Download PNG</button>
+            <button type="button" class="btn btn-secondary io-animate">Animate</button>
+          </div>
+        </div>
+        <div class="io-frame">
+          <canvas class="io-lev" role="img" aria-label="The enhanced image" width="600" height="400"></canvas>
+          <div class="io-rub" hidden></div>
+        </div>
+        <p class="io-lev-tip"></p>
       </div>
       <div class="io-result">
         <div class="as-toolbar">
@@ -125,7 +139,7 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
             <label><input type="radio" name="io-mode" value="overlay">Overlay</label>
             <label><input type="radio" name="io-mode" value="color">Color</label>
           </div>
-          <div class="as-actions"><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
+          <div class="as-actions"><button type="button" class="btn btn-primary io-back io-lv">Back to the image</button><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
         </div>
         <div class="io-list"><div class="as-seg" role="radiogroup" aria-label="Results"></div></div>
         <div class="as-stats"></div>
@@ -214,11 +228,15 @@ Borders and bands also break an image abruptly, so a line has to pass several ch
 
 Lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.
 
-## Levels
+## Enhance
 
-This tab adjusts an image by hand. Everything at or below the *black point* turns black, everything at or above the *white point* turns white, and the grays in between are spread over the full range. *Gamma* lightens or darkens the middle grays. The shaded part of the histogram is the range that you keep, drawn on a square-root scale so that small counts show.
+This tab adjusts an image by hand and animates the change. Set the sliders and colors until the detail you care about stands out, then press *Animate*. The animation starts with the original, zooms in if you picked an area, moves the settings to the values you chose, and goes back. You can download it as a GIF.
 
-*Auto* finds the most common gray that has some grain and isn't blank paper, and narrows the range around it, which usually brings out the background of a blot. Look for smooth patches, straight edges, and grain that repeats. JPEG compression adds its own pattern of small squares at this contrast, and those are normal. *Download PNG* saves the adjusted image.
+To zoom in, drag a box on the image. On a touch screen, press *Zoom to an area* first. The histogram and *Auto* then use only that area. *Zoom out* shows the whole image again.
+
+Everything at or below the *black point* turns black, everything at or above the *white point* turns white, and the grays in between are spread over the full range. *Gamma* lightens or darkens the middle grays. The shaded part of the histogram is the range that you keep, drawn on a square-root scale so that small counts show.
+
+*Auto* finds the most common gray that has some grain and isn't blank paper, and narrows the range around it, which usually brings out the background of a blot. Look for smooth patches, straight edges, and grain that repeats. JPEG compression adds its own pattern of small squares at this contrast, and those are normal. *Download PNG* saves the image as you see it, including the zoom.
 
 *Show as* changes how the grays are drawn:
 

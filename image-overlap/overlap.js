@@ -9,7 +9,7 @@
   var $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
   var pics = [], worker = null, found = [], partial = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
   var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0, blank = 0;
-  var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true, tight: true };
+  var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true, tight: true, values: true };
   var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), pick = $(".io-pick"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- loading ---------- */
@@ -209,7 +209,7 @@
   // after any change: search right away, or wait for boxes
   function begin() {
     halt(); clearResults(); drawPick();
-    if (!pics.length) return say(tab === "levels" ? "The adjusted image will appear here." : "The animation will appear here.");
+    if (!pics.length) return say(tab === "levels" ? "The enhanced image will appear here." : "The animation will appear here.");
     if (tab === "levels") return levelsTab();
     if (scope === "boxes") return say("");
     search();
@@ -313,7 +313,7 @@
     return { th: th, a: s * Math.hypot(M[0], M[3]), b: c * M[1] + n * M[4], d: -n * M[1] + c * M[4] };
   }
   function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : tab === "blots" ? "background" : "copy"; }
-  function build() { var y = type(found[cur]); if (y === "seam") buildSeam(); else if (y === "paint") buildPaint(); else buildCopy(); }
+  function build() { if (tab === "levels") return buildEnhance(); var y = type(found[cur]); if (y === "seam") buildSeam(); else if (y === "paint") buildPaint(); else buildCopy(); }
   function buildCopy() {
     var m = found[cur], two = m.a !== m.b, A = pics[m.a], B = pics[m.b], whole = two && opt.whole && m.kind !== "band";
     var S = { A: A, B: B, m: m, two: two, whole: whole }, pad = Math.max(6, 0.1 * Math.max(m.box[2] - m.box[0], m.box[3] - m.box[1]));
@@ -542,6 +542,7 @@
   function draw(g, W, H, t) {
     if (scene.seam) return drawSeam(g, W, H, t);
     if (scene.paint) return drawPaint(g, W, H, t);
+    if (scene.enh) return drawEnhance(g, W, H, t);
     var S = scene, m = S.m, s = stateAt(t), v = s.move, z = [0, 1, 2, 3].map(function (i) { return S.all[i] + (S.near[i] - S.all[i]) * v; }), k = W / (z[2] - z[0]);
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
     g.fillStyle = document.body.classList.contains("quarto-dark") ? "#363636" : "#ffffff"; g.fillRect(0, 0, W, H);
@@ -599,7 +600,7 @@
     return out;
   }
   function saveGif() {
-    var b = $(".io-gif"), W = 540, H = Math.round(W / scene.ar), c = newCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true }), list = frames(), i = 0, me = scene, was = playing;
+    var b = $(".io-gif"), W = scene.enh ? 640 : 540, H = Math.round(W / scene.ar), c = newCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true }), list = frames(), i = 0, me = scene, was = playing;
     function grab(t) { draw(g, W, H, t); return g.getImageData(0, 0, W, H).data; }
     b.disabled = true; stop();
     var gif = GifWriter(W, H, [0, Math.floor(list.length / 3), Math.floor(list.length * 0.7)].map(function (k) { return grab(list[k][0]); }));
@@ -609,24 +610,30 @@
       b.textContent = "Making GIF " + Math.round(100 * i / list.length) + "%";
       if (i < list.length) return setTimeout(next, 0);
       var a = document.createElement("a"), url = URL.createObjectURL(new Blob([gif.end()], { type: "image/gif" }));
-      a.href = url; a.download = "image-" + (scene.seam ? "seam" : scene.paint ? "painted-area" : (tab === "blots" ? (scene.m.kind === "band" ? "band-" : "background-") : "overlap-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : "") + ".gif"; document.body.appendChild(a); a.click(); a.remove();
+      a.href = url; a.download = "image-" + (scene.enh ? "enhanced" : scene.seam ? "seam" : scene.paint ? "painted-area" : (tab === "blots" ? (scene.m.kind === "band" ? "band-" : "background-") : "overlap-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : "") + ".gif"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
       b.disabled = false; b.textContent = "Download GIF"; if (was) play();
     })();
   }
 
-  /* ---------- levels: black point, white point, and gamma by hand ---------- */
-  var lev = { lo: 0, hi: 255, gamma: 1, neg: false, view: "gray", cycles: 3, soft: 0, equal: false, pic: null, hist: null, src: null }, lc = $(".io-lev"), hc = $(".io-hist"), due = 0;
+  /* ---------- enhance: black point, white point, gamma, and false color by hand, with an animation ---------- */
+  var lev = { lo: 0, hi: 255, gamma: 1, neg: false, view: "gray", cycles: 3, soft: 0, equal: false, pic: null, hist: null, src: null, area: null }, lc = $(".io-lev"), hc = $(".io-hist"), due = 0, rub = null, picking = false;
   function levelsTab() {
     var p = pics[look = Math.min(look, pics.length - 1)]; say(""); app.classList.add("has-levels");
-    if (lev.pic !== p) {
-      lev.pic = p; lev.src = pixels(p); var d = lev.src.data, h = lev.hist = new Float64Array(256), f = lev.film = new Float64Array(256), w4 = 4 * p.w;
-      for (var i = 0; i < d.length; i += 4) {
-        var v = Math.round((d[i] + d[i + 1] + d[i + 2]) / 3), x = Math.abs(d[i] - d[i + 4]), y = Math.abs(d[i] - d[i + w4]); h[v]++;
-        if (x + y > 0 && x < 13 && y < 13) f[v]++;      // slight changes from pixel to pixel: grain
-      }
-      lc.width = p.w; lc.height = p.h; auto();
-    } else paintLevels();
+    if (lev.pic !== p) { lev.pic = p; lev.area = null; frameLevels(); auto(); } else { if (!lev.src) frameLevels(); paintLevels(); }
+  }
+  // read the part of the picture that is on view: all of it, or the area someone picked
+  function frameLevels() {
+    var p = lev.pic, a = lev.area || [0, 0, p.w, p.h], w = lev.w = a[2] - a[0], h = lev.h = a[3] - a[1], d, i, y;
+    lev.src = p.c.getContext("2d", { willReadFrequently: true }).getImageData(a[0], a[1], w, h); lev.smooth = null; d = lev.src.data;
+    var H = lev.hist = new Float64Array(256), f = lev.film = new Float64Array(256), w4 = 4 * w;
+    for (i = 0; i < d.length; i += 4) {
+      var v = Math.round((d[i] + d[i + 1] + d[i + 2]) / 3), x = Math.abs(d[i] - d[i + 4]); y = Math.abs(d[i] - d[i + w4]); H[v]++;
+      if (x + y > 0 && x < 13 && y < 13) f[v]++;      // slight changes from pixel to pixel: grain
+    }
+    lc.width = w; lc.height = h; lc.classList.toggle("is-near", !!lev.area);
+    lc.style.width = lev.area ? "min(100%, " + (78 * w / h).toFixed(2) + "vh)" : "";
+    $(".io-out").hidden = !lev.area; setPicking(false);
   }
   // a window around the most common gray that has grain and isn't blank paper or solid black
   function auto() {
@@ -637,22 +644,32 @@
     if (lo === undefined) { lo = 0; hi = 255; }
     lev.lo = Math.max(0, Math.min(lo - 1, at - 5)); lev.hi = Math.min(255, Math.max(hi + 1, at + 5)); lev.gamma = 1; paintLevels();
   }
+  // gray in -> gray out
+  function table(s) {
+    var lut = new Uint8ClampedArray(256), i, v, sum = 0, run = 0;
+    if (s.equal) for (i = Math.round(s.lo); i <= s.hi; i++) sum += s.hist[i];      // equalize using only the grays between the two points
+    for (i = 0; i < 256; i++) {
+      v = (i - s.lo) / Math.max(1, s.hi - s.lo);
+      if (s.equal) { if (i >= s.lo && i <= s.hi) run += s.hist[i]; v = i <= s.lo ? 0 : i >= s.hi ? 1 : run / (sum || 1); }
+      v = 255 * Math.pow(Math.max(0, Math.min(1, v)), 1 / s.gamma); lut[i] = s.neg ? 255 - v : v;
+    }
+    return lut;
+  }
+  function render(src, w, h, s, memo) {
+    var lut = table(s), o = new ImageData(w, h), d = o.data, q = src.data;
+    if (s.view === "gray" && !s.soft) for (var i = 0; i < d.length; i += 4) { d[i] = lut[q[i]]; d[i + 1] = lut[q[i + 1]]; d[i + 2] = lut[q[i + 2]]; d[i + 3] = 255; }
+    else mapped(d, lut, q, w, h, s, memo);
+    return o;
+  }
   function paintLevels() {
+    if (scene && scene.enh) leaveMovie();
     $(".io-lo").value = lev.lo; $(".io-hi").value = lev.hi; $(".io-gam").value = Math.round(100 * Math.log2(lev.gamma)); $(".io-neg").checked = lev.neg; $(".io-neg").nextElementSibling.textContent = lev.neg ? "On" : "Off";
     $(".io-lo-v").textContent = lev.lo; $(".io-hi-v").textContent = lev.hi; $(".io-gam-v").textContent = lev.gamma.toFixed(2);
     app.querySelectorAll("[name=io-view]").forEach(function (r) { r.checked = r.value === lev.view; }); app.dataset.view = lev.view;
     $(".io-cyc").value = lev.cycles; $(".io-cyc-v").textContent = lev.cycles; $(".io-soft").value = lev.soft; $(".io-soft-v").textContent = lev.soft ? lev.soft + " px" : "Off"; $(".io-equal").checked = lev.equal; $(".io-equal").nextElementSibling.textContent = lev.equal ? "On" : "Off";
     if (due) return; due = requestAnimationFrame(function () {
-      due = 0; if (!lev.pic) return;
-      var lut = new Uint8ClampedArray(256), i, s = lev.src.data, o = new ImageData(lev.pic.w, lev.pic.h), d = o.data;
-      for (i = 0; i < 256; i++) { var v = 255 * Math.pow(Math.max(0, Math.min(1, (i - lev.lo) / Math.max(1, lev.hi - lev.lo))), 1 / lev.gamma); lut[i] = lev.neg ? 255 - v : v; }
-      if (lev.equal) {          // equalize using only the grays between the two points
-        var sum = 0, run = 0; for (i = lev.lo; i <= lev.hi; i++) sum += lev.hist[i];
-        for (i = 0; i < 256; i++) { if (i >= lev.lo && i <= lev.hi) run += lev.hist[i]; v = 255 * Math.pow(i <= lev.lo ? 0 : i >= lev.hi ? 1 : run / (sum || 1), 1 / lev.gamma); lut[i] = lev.neg ? 255 - v : v; }
-      }
-      if (lev.view === "gray" && !lev.soft) for (i = 0; i < d.length; i += 4) { d[i] = lut[s[i]]; d[i + 1] = lut[s[i + 1]]; d[i + 2] = lut[s[i + 2]]; d[i + 3] = 255; }
-      else mapped(d, lut);
-      lc.getContext("2d").putImageData(o, 0, 0);
+      due = 0; if (!lev.pic || !lev.src) return; var i;
+      lc.getContext("2d").putImageData(render(lev.src, lev.w, lev.h, lev, lev), 0, 0);
       // histogram on a square-root scale, with the kept range shaded
       var g = hc.getContext("2d"), W = hc.width = 512, H = hc.height = 150, top = 0, css = getComputedStyle(app); for (i = 1; i < 255; i++) top = Math.max(top, Math.sqrt(lev.hist[i]));
       g.fillStyle = css.getPropertyValue("--mbj-accent-wash"); g.fillRect(lev.lo * 2, 0, (lev.hi - lev.lo) * 2, H);
@@ -661,16 +678,16 @@
     });
   }
   // one gray value per pixel, softened if asked, then shown as gray, repeating colors, contour lines, or edges
-  function mapped(d, lut) {
-    var w = lev.pic.w, h = lev.pic.h, n = w * h, s = lev.src.data, i, x, y, key = lev.soft;
-    if (!lev.smooth || lev.smooth.key !== key || lev.smooth.pic !== lev.pic) {
+  function mapped(d, lut, s, w, h, L, memo) {
+    var n = w * h, i, x, y;
+    if (!memo.smooth || memo.smooth.key !== L.soft) {
       var a = new Float32Array(n); for (i = 0; i < n; i++) a[i] = 0.299 * s[4 * i] + 0.587 * s[4 * i + 1] + 0.114 * s[4 * i + 2];
-      for (var r = 0; r < (lev.soft ? 3 : 0); r++) a = boxed(a, w, h, lev.soft);
-      lev.smooth = { key: key, pic: lev.pic, a: a };
+      for (var r = 0; r < (L.soft ? 3 : 0); r++) a = boxed(a, w, h, L.soft);
+      memo.smooth = { key: L.soft, a: a };
     }
-    var g = lev.smooth.a, u = new Float32Array(n), v, p, q;
+    var g = memo.smooth.a, u = new Float32Array(n), v, p, q;
     for (i = 0; i < n; i++) { v = Math.max(0, Math.min(254.999, g[i])); p = v | 0; u[i] = lut[p] + (lut[p + 1] - lut[p]) * (v - p); }
-    if (lev.view === "edges") {
+    if (L.view === "edges") {
       var E = new Float32Array(n), some = [];
       for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
         i = y * w + x; var l = x ? 1 : 0, t = x < w - 1 ? 1 : 0, o = y ? w : 0, b = y < h - 1 ? w : 0;
@@ -683,11 +700,11 @@
       return;
     }
     // repeating colors: each cycle runs dark blue, cyan, white, orange, red, and back
-    var C = [[20, 20, 70], [0, 130, 200], [90, 225, 225], [250, 250, 235], [250, 190, 60], [215, 60, 50], [90, 15, 75]], N = C.length, k = lev.cycles;
+    var C = [[20, 20, 70], [0, 130, 200], [90, 225, 225], [250, 250, 235], [250, 190, 60], [215, 60, 50], [90, 15, 75]], N = C.length, k = L.cycles;
     for (i = 0; i < n; i++) {
       p = 4 * i; v = u[i] / 255; d[p + 3] = 255;
-      if (lev.view === "gray") d[p] = d[p + 1] = d[p + 2] = u[i];
-      else if (lev.view === "color") { v = v * k; v = (v >= k ? 0.99999 : v - Math.floor(v)) * N; q = Math.floor(v); v -= q; var c0 = C[q], c1 = C[(q + 1) % N]; d[p] = c0[0] + (c1[0] - c0[0]) * v; d[p + 1] = c0[1] + (c1[1] - c0[1]) * v; d[p + 2] = c0[2] + (c1[2] - c0[2]) * v; }
+      if (L.view === "gray") d[p] = d[p + 1] = d[p + 2] = u[i];
+      else if (L.view === "color") { v = v * k; v = (v >= k ? 0.99999 : v - Math.floor(v)) * N; q = Math.floor(v); v -= q; var c0 = C[q], c1 = C[(q + 1) % N]; d[p] = c0[0] + (c1[0] - c0[0]) * v; d[p + 1] = c0[1] + (c1[1] - c0[1]) * v; d[p + 2] = c0[2] + (c1[2] - c0[2]) * v; }
       else {               // a line where the level changes from one pixel to the next
         q = Math.min(k * 2 - 1, Math.floor(v * k * 2)); x = i % w;
         var e = (x < w - 1 && Math.min(k * 2 - 1, Math.floor(u[i + 1] / 255 * k * 2)) !== q) || (i + w < n && Math.min(k * 2 - 1, Math.floor(u[i + w] / 255 * k * 2)) !== q);
@@ -711,7 +728,71 @@
   $(".io-neg").addEventListener("change", function () { lev.neg = this.checked; paintLevels(); });
   $(".io-auto").addEventListener("click", function () { if (lev.pic) auto(); });
   $(".io-reset").addEventListener("click", function () { lev.lo = 0; lev.hi = 255; lev.gamma = 1; lev.neg = lev.equal = false; lev.view = "gray"; lev.soft = 0; lev.cycles = 3; if (lev.pic) paintLevels(); });
-  $(".io-png").addEventListener("click", function () { lc.toBlob(function (b) { var a = document.createElement("a"), url = URL.createObjectURL(b); a.href = url; a.download = (lev.view === "gray" ? "levels-" : lev.view + "-") + lev.lo + "-" + lev.hi + ".png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000); }, "image/png"); });
+  $(".io-png").addEventListener("click", function () { lc.toBlob(function (b) { var a = document.createElement("a"), url = URL.createObjectURL(b); a.href = url; a.download = (lev.view === "gray" ? "enhanced-" : lev.view + "-") + lev.lo + "-" + lev.hi + ".png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000); }, "image/png"); });
+
+  /* zooming: drag a box on the picture (with touch, press the button first, so that scrolling still works) */
+  function setPicking(v) { picking = v; $(".io-near").classList.toggle("is-on", v); $(".io-near").setAttribute("aria-pressed", v); lc.classList.toggle("is-picking", v); $(".io-lev-tip").textContent = v ? "Drag a box around the area you want." : matchMedia("(pointer: coarse)").matches ? "To zoom in, press Zoom to an area, then drag a box on the image." : lev.area ? "Drag another box to go closer." : "Drag a box on the image to zoom in."; }
+  function levSpot(e) { var r = lc.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; }
+  function levRub() { var b = $(".io-rub"), r = lc.getBoundingClientRect(), o = lc.parentNode.getBoundingClientRect(); b.hidden = !rub; if (!rub) return; var q = [Math.min(rub.from[0], rub.to[0]), Math.min(rub.from[1], rub.to[1]), Math.abs(rub.to[0] - rub.from[0]), Math.abs(rub.to[1] - rub.from[1])]; b.style.left = r.left - o.left + q[0] * r.width + "px"; b.style.top = r.top - o.top + q[1] * r.height + "px"; b.style.width = q[2] * r.width + "px"; b.style.height = q[3] * r.height + "px"; }
+  lc.addEventListener("pointerdown", function (e) { if (e.button || !lev.pic || (e.pointerType !== "mouse" && !picking)) return; e.preventDefault(); lc.setPointerCapture(e.pointerId); var q = levSpot(e); rub = { from: q, to: q }; });
+  lc.addEventListener("pointermove", function (e) { if (rub) { rub.to = levSpot(e); levRub(); } });
+  lc.addEventListener("pointerup", function () {
+    if (!rub) return; var a = lev.area || [0, 0, lev.pic.w, lev.pic.h], x = [rub.from[0], rub.to[0]].sort(function (p, q) { return p - q; }), y = [rub.from[1], rub.to[1]].sort(function (p, q) { return p - q; }); rub = null; levRub();
+    var n = [Math.floor(a[0] + x[0] * lev.w), Math.floor(a[1] + y[0] * lev.h), Math.ceil(a[0] + x[1] * lev.w), Math.ceil(a[1] + y[1] * lev.h)];
+    if (n[2] - n[0] < 12 || n[3] - n[1] < 12) return;
+    lev.area = n; frameLevels(); paintLevels();
+  });
+  lc.addEventListener("pointercancel", function () { rub = null; levRub(); });
+  $(".io-near").addEventListener("click", function () { setPicking(!picking); });
+  $(".io-out").addEventListener("click", function () { lev.area = null; frameLevels(); paintLevels(); });
+
+  /* the animation: original, zoom, slide the settings to their final values, hold, and back */
+  function leaveMovie() { stop(); scene = null; app.classList.remove("has-match"); app.classList.add("has-levels"); }
+  function buildEnhance() {
+    var p = lev.pic, S = { enh: true, A: p, set: { lo: lev.lo, hi: lev.hi, gamma: lev.gamma, neg: lev.neg, view: lev.view, cycles: lev.cycles, soft: lev.soft, equal: lev.equal, hist: lev.hist } }, k = Math.min(1, 1700 / Math.max(p.w, p.h)), a = lev.area;
+    // a copy small enough to redraw many times a second, and the picked area at full detail
+    S.work = piece(p, [0, 0, p.w, p.h], k); if (a) { var pad = [Math.max(0, a[0] - (a[2] - a[0])), Math.max(0, a[1] - (a[3] - a[1])), Math.min(p.w, a[2] + a[2] - a[0]), Math.min(p.h, a[3] + a[3] - a[1])]; S.detail = piece(p, pad, Math.min(1, 1700 / Math.max(pad[2] - pad[0], pad[3] - pad[1]))); }
+    S.all = [0, 0, p.w, p.h]; var ar = p.w / p.h, want = Math.max(1, Math.min(2.4, ar));
+    if (ar < want) S.all = grow(S.all, (p.h * want - p.w) / 2, 0); else if (ar > want) S.all = grow(S.all, 0, (p.w / want - p.h) / 2);
+    S.near = S.all;
+    if (a) { var w = a[2] - a[0], h = a[3] - a[1]; S.near = w / h < want ? grow(a, (h * want - w) / 2, 0) : grow(a, 0, (w / want - h) / 2); [0, 1].forEach(function (i) { var lo = S.near[i], hi = S.near[i + 2], d = 0, L = S.all[i], R = S.all[i + 2]; if (lo < L) d = L - lo; else if (hi > R) d = R - hi; S.near[i] += d; S.near[i + 2] += d; }); }
+    S.strip = opt.values ? 0.062 : 0; S.ar = 1 / (1 / want + S.strip);
+    var last = S.set.view !== "gray" || S.set.neg || S.set.equal || S.set.soft, o = { move: 0, go: 0, last: 0 }, z = { move: 1, go: 0, last: 0 }, g = { move: 1, go: 1, last: 0 }, f = { move: 1, go: 1, last: 1 }, end = last ? f : g;
+    S.steps = [[1200, o, o]].concat(a ? [[1300, o, z], [500, z, z]] : [], [[2600, z, g]], last ? [[500, g, g], [900, g, f]] : [], [[2800, end, end], [1300, end, o]]);
+    S.rest = S.steps.slice(0, -1).reduce(function (s, q) { return s + q[0]; }, 0) - 100;
+    app.classList.remove("has-levels"); app.classList.add("has-match"); app.dataset.show = "enhance";
+    var t = "The animation goes from the original image to a black point of " + lev.lo + ", a white point of " + lev.hi + (lev.gamma.toFixed(2) !== "1.00" ? ", and a gamma of " + lev.gamma.toFixed(2) : "") + (a ? ", zoomed in on the area you picked." : ".");
+    $(".io-say").textContent = t; canvas.setAttribute("aria-label", "Animation. " + t);
+    start(S);
+  }
+  function piece(p, b, k) {
+    var w = Math.max(1, Math.round((b[2] - b[0]) * k)), h = Math.max(1, Math.round((b[3] - b[1]) * k)), c = newCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingQuality = "high"; g.drawImage(p.c, b[0], b[1], b[2] - b[0], b[3] - b[1], 0, 0, w, h);
+    return { box: b, kx: w / (b[2] - b[0]), ky: h / (b[3] - b[1]), w: w, h: h, px: g.getImageData(0, 0, w, h), out: newCanvas(w, h), memo: {} };
+  }
+  function drawEnhance(g, W, H, t) {
+    var S = scene, s = stateAt(t), z = [0, 1, 2, 3].map(function (i) { return S.all[i] + (S.near[i] - S.all[i]) * s.move; }), k = W / (z[2] - z[0]), dark = document.body.classList.contains("quarto-dark"), ih = Math.round(W / ((z[2] - z[0]) / (z[3] - z[1])));
+    var v = [Math.max(0, z[0]), Math.max(0, z[1]), Math.min(S.A.w, z[2]), Math.min(S.A.h, z[3])], P = S.detail && v[0] >= S.detail.box[0] && v[1] >= S.detail.box[1] && v[2] <= S.detail.box[2] && v[3] <= S.detail.box[3] ? S.detail : S.work;
+    // the kept range narrows at an even pace to the eye
+    var e = S.set, full = 255, w1 = Math.max(1, e.hi - e.lo), wt = full * Math.pow(w1 / full, s.go), f = w1 >= full ? 0 : (full - wt) / (full - w1), now = { lo: e.lo * f, hi: 255 - (255 - e.hi) * f, gamma: Math.pow(e.gamma, s.go), neg: false, view: "gray", soft: 0, equal: false };
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = dark ? "#363636" : "#ffffff"; g.fillRect(0, 0, W, H);
+    g.save(); g.beginPath(); g.rect(0, 0, W, ih); g.clip();
+    g.setTransform(k / P.kx, 0, 0, k / P.ky, (P.box[0] - z[0]) * k, (P.box[1] - z[1]) * k); g.imageSmoothingQuality = "high"; g.imageSmoothingEnabled = k / P.kx < 3;
+    var key = [now.lo, now.hi, now.gamma].join();
+    if (P.key !== key) { P.out.getContext("2d").putImageData(render(P.px, P.w, P.h, now, P.memo), 0, 0); P.key = key; }
+    if (s.last < 1) g.drawImage(P.out, 0, 0);
+    if (s.last > 0) { if (!P.end) { P.end = newCanvas(P.w, P.h); P.end.getContext("2d").putImageData(render(P.px, P.w, P.h, e, P.memo), 0, 0); } g.globalAlpha = s.last; g.drawImage(P.end, 0, 0); }
+    g.restore();
+    if (S.strip) {
+      var top = ih, h = H - ih, m = W * 0.012, ink = dark ? "#f2f2f2" : "#222", bw = W * 0.2, bx = W - m - bw, by = top + h * 0.34, bh = h * 0.32;
+      g.fillStyle = dark ? "#222222" : "#f1ede4"; g.fillRect(0, top, W, h); g.fillStyle = ink; g.textBaseline = "middle"; g.font = "600 " + Math.round(W * 0.0225) + "px 'JetBrains Mono', ui-monospace, monospace";
+      g.fillText("Black " + Math.round(now.lo) + "   White " + Math.round(now.hi) + (e.gamma.toFixed(2) !== "1.00" ? "   Gamma " + now.gamma.toFixed(2) : "") + (s.last > 0.5 ? { gray: "", color: "   False color", contours: "   Contours", edges: "   Edges" }[e.view] + (e.equal ? "   Equalized" : "") + (e.neg ? "   Inverted" : "") : ""), m, top + h / 2);
+      var gr = g.createLinearGradient(bx, 0, bx + bw, 0); gr.addColorStop(0, "#000"); gr.addColorStop(1, "#fff"); g.fillStyle = gr; g.fillRect(bx, by, bw, bh);
+      g.strokeStyle = "#e262e2"; g.lineWidth = Math.max(1.5, W / 420); g.strokeRect(bx + bw * now.lo / 255, by - bh * 0.35, Math.max(2, bw * (now.hi - now.lo) / 255), bh * 1.7);
+    }
+  }
+  $(".io-animate").addEventListener("click", function () { if (lev.pic) buildEnhance(); });
+  $(".io-back").addEventListener("click", function () { leaveMovie(); paintLevels(); });
 
   /* ---------- events ---------- */
   function setTab(t) { tab = t; app.dataset.tab = t; app.querySelectorAll(".as-tab").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"); }); }
