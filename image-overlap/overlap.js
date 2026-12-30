@@ -376,6 +376,11 @@
       var cold = Object.assign({}, a0, { hot: 0 }), warm = Object.assign({}, a0, { hot: 1 });
       S.steps.splice(0, 1, [1100, cold, cold], [1100, cold, warm], [1500, warm, warm]); S.steps.push([800, warm, cold]); S.rest += 2600;
     }
+    // open on the untouched picture, then outline one piece and the other, and only then move anything
+    S.steps.forEach(function (q) { q[1].two = q[2].two = 1; });
+    var marked = S.steps.shift(), bare = Object.assign({}, marked[1], { mark: 0.4, two: 0 }), one = Object.assign({}, marked[1], { two: 0 });
+    S.steps.unshift([1300, bare, bare], [450, bare, one], [250, one, one], [450, one, marked[1]], [900, marked[1], marked[1]]);
+    S.steps.push([450, marked[1], bare]); S.rest += 3350 - marked[0];
     start(S);
   }
   // Tone curve that makes the moving piece (B) look like the still one (A). It only ever maps darker to darker
@@ -574,7 +579,7 @@
       g.globalAlpha = al * 0.6; g.strokeStyle = "#111"; g.lineWidth = W / 210; g.stroke();
       g.globalAlpha = al; g.strokeStyle = col; g.lineWidth = W / 370; g.stroke();
     };
-    if (s.mark > 0.42) { line(I, S.boxA, "#03e5ff", (s.mark - 0.4) / 0.6); if (s.on > 0.5) line(M, S.boxB, "#e262e2", (s.mark - 0.4) / 0.6); }
+    if (s.mark > 0.42) { line(I, S.boxA, "#03e5ff", (s.mark - 0.4) / 0.6); if (s.on > 0.5 && s.two > 0) line(M, S.boxB, "#e262e2", s.two * (s.mark - 0.4) / 0.6); }
     g.globalAlpha = 1;
   }
 

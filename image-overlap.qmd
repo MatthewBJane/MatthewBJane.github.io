@@ -165,6 +165,8 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
 
 ## Duplicates
 
+Each animation starts with the image as it is. Then the matching pieces are outlined, one in cyan and one in magenta, and the magenta piece moves onto the cyan one.
+
 - *Subtract* turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.
 - *The outlines* follow the part that is the same in both places, which doesn't have to be a rectangle. Areas too smooth to compare are included when they lie inside it.
 - *Overlay* puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.
