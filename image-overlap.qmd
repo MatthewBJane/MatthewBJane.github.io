@@ -203,7 +203,7 @@ Paint that is blurred, textured, or copied from another part of the film will be
 
 ## Splices
 
-The app looks for straight vertical lines inside a panel where the pixels on one side don't continue into the other, which is what is left when lanes from different places are joined. The arrow moves along the line, and *Boost contrast* stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends. Horizontal lines are checked only in areas that you box, because in testing they were almost always the edges of bands or panels.
+The app looks for straight vertical lines inside a panel where the pixels on one side don't continue into the other, which is what is left when lanes from different places are joined. The arrow moves along the line, and *Boost contrast* stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends. Horizontal lines are checked only in areas that you box, because they are almost always the edges of bands or panels.
 
 Borders and bands also break an image abruptly, so a line has to pass several checks:
 
@@ -234,27 +234,7 @@ The *Color* overlay and these views follow the ideas in the free [Photoshop tool
 
 A result shows that two pieces look the same, that an area has no grain, or that a line looks abrupt. It doesn't show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.
 
-Finding nothing doesn't mean that nothing was changed. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed. Use the highest-resolution version of a figure that you can get.
-
-## How well it works
-
-The app was tested on published figures that it had not been tuned on. The problem papers came from corrections, retractions, and expressions of concern in PLOS journals that name the figure with the duplicated or spliced panels. The comparison papers were chosen at random from PLOS ONE articles with western blots and microscopy, and had no such notice in the set. All settings were fixed on one half of the papers, and these are the results for the other half.
-
-| | Papers | App flagged something |
-|---|---:|---:|
-| Duplicated micrographs | 35 | 17 (49%) |
-| Duplicated blots | 35 | 16 (46%) |
-| Comparison papers, duplicates | 45 | 6 (13%) |
-| Spliced blots | 40 | 12 (30%) |
-| Comparison papers, splices | 45 | 7 (16%) |
-
-: One or two figures were checked per paper, with no boxed areas. {.striped}
-
-So the automatic search misses about half of known duplicates and most known splices, and about one ordinary paper in seven gets a false flag. Some of the missed splices can't be seen in the published figure, and notices often say that they appeared only after the levels were adjusted. A flag isn't always the duplicate that the notice describes, and the comparison papers were not checked by hand, so treat these numbers as approximate. Boxing a suspicious piece finds some duplicates that the automatic search misses.
-
-The repeated band check was run on the same papers. It flagged 12 of the 35 papers with duplicated blots (34%) and 5 of the 45 comparison papers (11%). Many of the known cases involve whole panels, faint bands, or bands that touch, which it isn't built for.
-
-The shared background check was run on the same 45 comparison papers and flagged 2 of them (4%), after microscope channels were set aside as likely harmless. The painted area check also flagged 2 of the 45, but two of its rules were changed after an earlier version flagged 5 of these papers, so expect a somewhat higher rate. These numbers show only how often the checks raise a flag in ordinary papers, not how much they find or miss.
+The app can be wrong in both directions. Ordinary images are sometimes flagged, so look at each result yourself. Finding nothing doesn't mean that nothing was changed, either. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed. Use the highest-resolution version of a figure that you can get.
 
 ## How it works
 
