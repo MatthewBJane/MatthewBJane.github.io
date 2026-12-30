@@ -193,7 +193,7 @@ Each animation starts with the image as it is. Then the matching pieces are outl
 
 ## Western blots
 
-This tab runs these checks on every image: shared backgrounds, repeated bands, painted areas, faint breaks in the background, and the seams and blacked-out areas described under [Discontinuities](#discontinuities).
+This tab runs these checks on every image: shared backgrounds, repeated bands, painted areas, low-grain areas, faint breaks in the background, and the seams and blacked-out areas described under [Discontinuities](#discontinuities).
 
 ### Shared backgrounds
 
@@ -233,6 +233,12 @@ An area is reported only if it is large, holds one exact value, and either runs 
 - Heavy JPEG compression, which flattens small blocks. Their values differ from block to block, so most of them are ruled out.
 - Drawings and diagrams.
 
+### Low-grain areas
+
+A brush, a smoothing tool, or a patch that was compressed after it was painted doesn't leave one exact value. It leaves an area with almost no grain. The app measures the grain everywhere in the film, as the *Noise* view in the [Enhance](#enhance) tab does, and looks for a large area where the grain is under a fifth of what most of the film has. The area is reported only if the grain comes back to its normal level within a few pixels of the edge, at about the same gray. Film that is out of focus or evenly exposed loses its grain gradually, and paint stops at a line.
+
+This result is more cautious than a painted area, and the app says so. Blur, heavy compression, and software that removes noise can all leave a quiet area with a fairly sharp edge. If compression has flattened the whole background, there is too little grain left to compare, and the check doesn't run. An area that the painted-area check already reported is not reported again.
+
 ### Faint breaks
 
 A patch pasted over the background, or a box painted in a gray that is close but not equal, leaves a straight edge where the background shifts by a few gray levels. The shift is too small to see until the contrast is raised. The app looks for straight horizontal and vertical lines where the background on one side is slightly but consistently lighter than on the other, and gives more weight to two lines that meet at a corner. The arrow follows the line in the animation, as it does for a seam.
@@ -241,7 +247,7 @@ The same check runs in the Discontinuities tab. In a nearly black field, such as
 
 A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge and breaks in very noisy backgrounds are missed.
 
-Paint that is blurred, textured, brushed on in several close grays, or copied from another part of the film will be missed, and so will pure white. Compression also adds a little variation to a painted area, so in a small, heavily compressed image it may no longer hold one exact value. The *Noise* view in the [Enhance](#enhance) tab shows such areas as dark patches. If you box an area, the app reports any large flat fill inside it.
+Paint that is textured or copied from another part of the film will be missed, and so will pure white. Paint that is blurred or brushed on in several close grays doesn't hold one exact value, and neither does a painted area in a small, heavily compressed image. Those are left to the [low-grain check](#low-grain-areas), which finds them only when the film around them still has clear grain. The *Noise* view in the [Enhance](#enhance) tab shows such areas as dark patches. If you box an area, the app reports any large flat fill inside it.
 
 ## Discontinuities
 
@@ -260,7 +266,7 @@ The tiles give the position of each line in pixels, counted from the left or the
 
 ### Filled areas
 
-The edge of a filled area is a discontinuity too, so this tab also runs the [painted-area check](#painted-areas) on every image, whether or not it is a blot. A second check looks for blacked-out areas in dark images such as fluorescence micrographs.
+The edge of a filled area is a discontinuity too, so this tab also runs the [painted-area check](#painted-areas) and the [low-grain check](#low-grain-areas) on every image, whether or not it is a blot. A second check looks for blacked-out areas in dark images such as fluorescence micrographs.
 
 The background of a fluorescence image is dim, but it is rarely pure black, and it has grain. If someone draws a shape around the cells and fills everything outside it with black, the grain stops at a sharp edge, and every pixel past the edge is exactly zero. A background that the camera or a contrast setting clipped to black looks different. It fades out, so the pixels beside the black area are a scatter of zeros and near-zeros. The app follows the edge of each large pure-black area and counts the places where the background just outside is already at its full dim level, stays level farther out, and holds almost no zeros. The animation raises the contrast so that the dim background shows, then colors the black area cyan.
 
@@ -287,7 +293,7 @@ Everything at or below the *black point* turns black, everything at or above the
 - *Color* replaces the grays with a set of colors that repeats, so a difference of one or two grays becomes a change of color. Use more *cycles* for faint, even areas such as a background, and fewer for bands and other strong contrast.
 - *Lines* draws contours where the brightness crosses a level, like a topographic map. Two copies of a band have contours of the same shape even if one was made darker. A little *smoothing* keeps grain from breaking up the lines.
 - *Edges* shows how fast the brightness changes. Pasted boxes and splice lines can appear as thin, straight lines, and painted areas as black patches. Tighten the two points first, or use *Auto*, to see faint ones.
-- *Noise* shows how much grain each small area has, from black for none to white for the most. It doesn't use the black and white points. A painted or smoothed area comes out darker than the film around it, and a patch pasted from another image, or saved at a different quality, is often lighter or darker than its surroundings. The rims of bands and letters are bright. *Smoothing* sets how wide an area each value is averaged over. JPEG compression removes more grain from smooth areas than from busy ones, and it works in 8-pixel squares, so compare areas of similar tone and expect a blocky look in compressed images.
+- *Noise* shows how much grain each small area has, from black for none to white for the most. It doesn't use the black and white points. A painted or smoothed area comes out darker than the film around it, and a patch pasted from another image, or saved at a different quality, is often lighter or darker than its surroundings. The rims of bands and letters are bright. *Smoothing* sets how wide an area each value is averaged over. JPEG compression removes more grain from smooth areas than from busy ones, and it works in 8-pixel squares, so compare areas of similar tone and expect a blocky look in compressed images. In a figure made of several panels, each panel has its own level of grain, because each one came from a different exposure, was resized by a different amount, or was saved at a different quality. That is ordinary, so compare areas inside one panel and not one panel with the next. Zoom in on a panel first, because the scale is set by the busiest part of what is on view.
 
 *Equalize* spreads the grays between the two points so that each is used about equally. It can bring out erased spots inside very dark or very light areas.
 
@@ -328,6 +334,8 @@ For backgrounds, the app removes bands, lettering, and lines, evens out the shad
 For repeated bands, it separates dark blobs from the background of each panel, drops letters and size marks, and fits one band onto the other with an affine transformation and one change of brightness and contrast. A second fit gives less weight to the parts that disagree, so that a copy with one edited corner still lines up.
 
 For painted areas, it looks for pixels whose 5 × 5 neighborhood holds a single value in all three color channels, and joins the ones that touch. It then checks what lies at the edge of each large area: real grain of about the same tone, or a band whose edge fades over several pixels.
+
+For low-grain areas, it leaves out bands, lettering, and blank paper, averages the grain over 9 × 9 pixels, and takes the level that three quarters of the film stays under as the film's own. It joins the pixels that fall below a fifth of that level into areas. For each large one it compares the grain just inside the edge with the grain 5 to 11 pixels outside it.
 
 For blacked-out areas, it finds large connected areas where all three color channels are zero and walks their edges in 8-pixel steps. At each step it compares the pixels touching the edge, the pixels 3 to 5 away, and the pixels 9 to 13 away. It then checks whether the steps that pass lie along a rectangle, a circle, or rows and columns.
 

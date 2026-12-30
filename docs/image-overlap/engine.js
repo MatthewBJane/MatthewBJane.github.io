@@ -1256,6 +1256,73 @@ function OverlapEngine() {
     for (i = 0; i < n; i++) if (lab[i] && keep.indexOf(lab[i]) >= 0) { mask[i] = 1; total++; x = i % w; y = (i / w) | 0; if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x >= box[2]) box[2] = x + 1; if (y >= box[3]) box[3] = y + 1; }
     return { kind: "paint", dark: true, mask: mask, w: w, h: h, box: box, share: total / n, area: total, tones: [0], sd: sds / cnt, level: lvl / cnt, steps: cnt, low: keep.some(function (id) { return per[id - 1].low > 0.5 * per[id - 1].step.length; }) };
   }
+  /* ---------- areas with much less grain than the film around them ----------
+     A brush, a smoothing tool, or a patch that was compressed after it was painted leaves an area that is
+     not one exact value, but has almost no grain. Grain is measured as in the Noise view: each pixel against
+     its neighbors in a 2 x 2 square (a - b - c + d), which cancels shading and straight edges, averaged over
+     9 x 9 pixels, away from bands, print, and blank paper. An area counts when its grain is under a fifth of
+     what most of the film has, it is large, and the grain returns to normal within a few pixels of its edge
+     at the same tone. Out-of-focus or evenly exposed film fades instead, and a picture that compression has
+     flattened everywhere has too little grain to judge at all. */
+  function quiet(p, only) {
+    var w = p.width, h = p.height, n = w * h, d = p.data, g = new Float32Array(n), i, x, y, k;
+    if (w < 60 || h < 60) return null;
+    for (i = 0; i < n; i++) g[i] = (d[4 * i] + d[4 * i + 1] + d[4 * i + 2]) / 3;
+    // strong edges (bands, print), grown, and blank or black areas are left out
+    var lo = new Float32Array(n), hi = new Float32Array(n), edge = new Uint8Array(n), valid = new Uint8Array(n), nv = 0;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var a = 255, b = 0; for (k = Math.max(0, x - 2); k <= Math.min(w - 1, x + 2); k++) { var v = g[y * w + k]; if (v < a) a = v; if (v > b) b = v; } lo[y * w + x] = a; hi[y * w + x] = b; }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { a = 255; b = 0; for (k = Math.max(0, y - 2); k <= Math.min(h - 1, y + 2); k++) { var j = k * w + x; if (lo[j] < a) a = lo[j]; if (hi[j] > b) b = hi[j]; } if (b - a > 26) edge[y * w + x] = 1; }
+    edge = widen(edge, w, h, 7);
+    if (only) { var ok0 = new Uint8Array(n); only.forEach(function (q) { for (y = Math.max(0, q[1] | 0); y < Math.min(h, q[3]); y++) for (x = Math.max(0, q[0] | 0); x < Math.min(w, q[2]); x++) ok0[y * w + x] = 1; }); }
+    for (i = 0; i < n; i++) if (!edge[i] && g[i] > 25 && g[i] < 246 && (!only || ok0[i])) { valid[i] = 1; nv++; }
+    if (nv < 0.03 * n) return null;
+    var dc = new Float32Array(n), vf = new Float32Array(n);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { i = y * w + x; var X = Math.min(w - 2, x), Y = Math.min(h - 2, y), q0 = Y * w + X; dc[i] = Math.min(12, Math.abs(g[q0] - g[q0 + 1] - g[q0 + w] + g[q0 + w + 1])); vf[i] = valid[i]; }
+    var dv = new Float32Array(n); for (i = 0; i < n; i++) dv[i] = valid[i] ? dc[i] : 0;
+    var S1 = mean9(dv, w, h), S0 = mean9(vf, w, h), N = new Float32Array(n), some = [], st = 1 + ((n / 60000) | 0);
+    for (i = 0; i < n; i++) { if (valid[i] && S0[i] > 0.6) { N[i] = S1[i] / S0[i]; if (i % st === 0) some.push(N[i]); } else N[i] = -1; }
+    if (some.length < 200) return null;
+    some.sort(function (p, q) { return p - q; }); var F = some[Math.floor(some.length * 0.75)];
+    if (F < 0.9) return null;                    // too little grain anywhere to tell a quiet area from the rest
+    var cut = Math.max(0.12, 0.2 * F), low = new Uint8Array(n); for (i = 0; i < n; i++) if (N[i] >= 0 && N[i] < cut) low[i] = 1;
+    low = opened(low, w, h, 3);
+    var lab = new Int32Array(n), stack = new Int32Array(n), keep = [], id = 0;
+    for (i = 0; i < n; i++) {
+      if (!low[i] || lab[i]) continue;
+      var top = 0, c = [w, h, 0, 0], area = 0, at; id++; stack[top++] = i; lab[i] = id;
+      while (top) { at = stack[--top]; area++; x = at % w; y = (at / w) | 0; if (x < c[0]) c[0] = x; if (y < c[1]) c[1] = y; if (x > c[2]) c[2] = x; if (y > c[3]) c[3] = y;
+        if (x && low[at - 1] && !lab[at - 1]) { lab[at - 1] = id; stack[top++] = at - 1; } if (x < w - 1 && low[at + 1] && !lab[at + 1]) { lab[at + 1] = id; stack[top++] = at + 1; }
+        if (y && low[at - w] && !lab[at - w]) { lab[at - w] = id; stack[top++] = at - w; } if (y < h - 1 && low[at + w] && !lab[at + w]) { lab[at + w] = id; stack[top++] = at + w; } }
+      if (area < Math.max(500, 0.003 * n) || Math.min(c[2] - c[0], c[3] - c[1]) < 13) continue;
+      // the ground just inside the edge, and 5 to 11 pixels outside it
+      var pad = 14, x0 = Math.max(0, c[0] - pad), y0 = Math.max(0, c[1] - pad), x1 = Math.min(w, c[2] + 1 + pad), y1 = Math.min(h, c[3] + 1 + pad), cw = x1 - x0, ch = y1 - y0, m = new Uint8Array(cw * ch), inv = new Uint8Array(cw * ch);
+      for (y = 0; y < ch; y++) for (x = 0; x < cw; x++) { var on = lab[(y + y0) * w + x + x0] === id ? 1 : 0; m[y * cw + x] = on; inv[y * cw + x] = 1 - on; }
+      var near = widen(m, cw, ch, 4), far = widen(m, cw, ch, 11), out = widen(inv, cw, ch, 2), ro = 0, ra = 0, go = 0, to = 0, ni = 0, gi = 0, ti = 0;
+      for (y = 0; y < ch; y++) for (x = 0; x < cw; x++) { k = y * cw + x; j = (y + y0) * w + x + x0; if (far[k] && !near[k]) { ra++; if (valid[j]) { ro++; go += dc[j]; to += g[j]; } } else if (m[k] && !out[k]) { ni++; gi += dc[j]; ti += g[j]; } }
+      if (ro < 40 || ni < 60) continue;
+      go /= ro; to /= ro; gi /= ni; ti /= ni;
+      if (ro < 0.3 * ra || gi > 0.1 * go || go < 0.4 * F || Math.abs(ti - to) > 5 || ti >= 240) continue;
+      keep.push({ id: id, area: area, gi: gi, go: go, tone: ti });
+    }
+    if (!keep.length) return null;
+    keep.sort(function (p, q) { return q.area - p.area; });
+    var mask = new Uint8Array(n), box = [w, h, 0, 0], total = 0, ids = {}; keep.forEach(function (q) { ids[q.id] = 1; });
+    for (i = 0; i < n; i++) if (lab[i] && ids[lab[i]]) { mask[i] = 1; total++; x = i % w; y = (i / w) | 0; if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x >= box[2]) box[2] = x + 1; if (y >= box[3]) box[3] = y + 1; }
+    return { kind: "paint", soft: true, mask: mask, w: w, h: h, box: box, share: total / n, area: total, tones: [Math.round(keep[0].tone)], sd: 1.5, inside: keep[0].gi, beside: keep[0].go, film: F };
+  }
+  // a low-grain area that the exact-value check has already reported is not reported twice
+  function lowGrain(p, only, flat) {
+    var q = quiet(p, only), both = 0, i; if (!q || !flat) return q;
+    for (i = 0; i < q.mask.length; i++) if (q.mask[i] && flat.mask[i]) both++;
+    return both > 0.5 * q.area ? null : q;
+  }
+  // mean over 9 x 9 pixels
+  function mean9(a, w, h) {
+    var b = new Float32Array(w * h), c = new Float32Array(w * h), x, y, s, r = 4, n = 9;
+    for (y = 0; y < h; y++) { var o = y * w; s = 0; for (x = -r; x <= r; x++) s += a[o + Math.max(0, Math.min(w - 1, x))]; for (x = 0; x < w; x++) { b[o + x] = s / n; s += a[o + Math.min(w - 1, x + r + 1)] - a[o + Math.max(0, x - r)]; } }
+    for (x = 0; x < w; x++) { s = 0; for (y = -r; y <= r; y++) s += b[Math.max(0, Math.min(h - 1, y)) * w + x]; for (y = 0; y < h; y++) { c[y * w + x] = s / n; s += b[Math.min(h - 1, y + r + 1) * w + x] - b[Math.max(0, y - r) * w + x]; } }
+    return c;
+  }
   // soft-edged dark bands that sit inside the flat area; print has hard edges
   function softBands(g, m, w, h, t, rgb) {
     var n = w * h, dark = new Uint8Array(n), i, x, y, seen = new Uint8Array(n), hits = []; for (i = 0; i < n; i++) dark[i] = g[i] < t - 45 ? 1 : 0; dark = opened(dark, w, h, 1);
@@ -1547,7 +1614,8 @@ function OverlapEngine() {
       job.pics.forEach(function (p, i) {
         var mine = boxes.filter(function (b) { return b.pic === i; }); if (boxes.length && !mine.length) return;
         say("Looking for painted areas" + (N > 1 ? " in picture " + (i + 1) + " of " + N : ""));
-        var only = mine.length ? mine.map(function (b) { return b.box; }) : null, q = painted(p, only); if (q) { q.pic = i; got.push(q); say(null, got); }
+        var only = mine.length ? mine.map(function (b) { return b.box; }) : null, q = painted(p, only), z = lowGrain(p, only, q); if (q) { q.pic = i; got.push(q); say(null, got); }
+        if (z) { z.pic = i; got.push(z); say(null, got); }
         q = blackout(p, only); if (q) { q.pic = i; got.push(q); say(null, got); }
       });
       var sm = sub("splices").matches;
@@ -1563,7 +1631,7 @@ function OverlapEngine() {
         var g = toGray(p), sm = splices(g, mine.map(function (b) { return b.box; })).slice(0, 10), m = mine.length ? null : panels(g);
         sm.forEach(function (s) { s.pic = i; out.push(s); });
         // areas filled with one flat gray, or blacked out in a dark field: their edges are discontinuities too
-        if (job.from !== "blots") [painted(p, mine.length ? mine.map(function (b) { return b.box; }) : null), blackout(p, mine.length ? mine.map(function (b) { return b.box; }) : null)].forEach(function (q) { if (q) { q.pic = i; q.score = 1e9; fills.push(q); } });
+        if (job.from !== "blots") { var only = mine.length ? mine.map(function (b) { return b.box; }) : null, flat = painted(p, only); [flat, lowGrain(p, only, flat), blackout(p, only)].forEach(function (q) { if (q) { q.pic = i; q.score = 1e9; fills.push(q); } }); }
         // faint breaks: edges of pasted or painted patches, too weak for the seam check
         Breaks.find(g, mine.length ? mine.map(function (b) { return b.box; }) : m && m.boxes, p).slice(0, 4).forEach(function (q) {
           if (!sm.some(function (s) { return s.turned === q.turned && Math.abs(s.at - q.at) < 8; })) { q.pic = i; out.push(q); }
