@@ -81,7 +81,7 @@ var ExcelForensics = (function () {
     var s = p + 30 + u16(b, p + 26) + u16(b, p + 28), d = b.subarray(s, s + e.packed);
     if (e.method === 0) return d;
     if (e.method !== 8) throw new Error("unknown compression");
-    return inflate(d, cap);
+    return inflate(d, Math.min(cap, e.size));          // a part that unpacks to more than the zip directory says is refused
   }
 
   /* ---------- XML: a small reader that keeps names without their prefix ---------- */
@@ -104,19 +104,58 @@ var ExcelForensics = (function () {
   }
   // Excel writes control characters in text as _x000D_
   function unx(s) { return s.indexOf("_x") < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, function (m, h) { return String.fromCharCode(parseInt(h, 16)); }); }
+  /* The readers below go through the text once. Damaged XML (a tag or a comment that is never closed, repeated thousands
+     of times) must not make them search the same text again and again, so nothing here retries from a later start. */
+  // every open…close stretch replaced by fn(inside). A stretch that never closes takes the rest of the text
+  function spans(s, open, close, fn) {
+    var i = s.indexOf(open); if (i < 0) return s;
+    var out = "", p = 0, e;
+    while (i >= 0) { out += s.slice(p, i); e = s.indexOf(close, i + open.length); if (e < 0) { p = s.length; break; } out += fn(s.slice(i + open.length, e)); p = e + close.length; i = s.indexOf(open, p); }
+    return out + s.slice(p);
+  }
+  function none() { return ""; }
+  // the attributes inside a start tag, read from one equals sign to the next
+  function attrsInto(str, a) {
+    var p = 0, e, q, n0, n1, end, ch;
+    while ((e = str.indexOf("=", p)) >= 0) {
+      n1 = e; while (n1 > p && str.charCodeAt(n1 - 1) <= 32) n1--;
+      n0 = n1; while (n0 > p && str.charCodeAt(n0 - 1) > 32) n0--;
+      q = e + 1; while (q < str.length && str.charCodeAt(q) <= 32) q++;
+      ch = str[q];
+      if (n0 === n1 || (ch !== "\"" && ch !== "'")) { p = e + 1; continue; }
+      end = str.indexOf(ch, q + 1); if (end < 0) return;
+      a[str.slice(n0, n1).replace(/^.*:/, "")] = unesc(str.slice(q + 1, end)); p = end + 1;
+    }
+  }
+  /* fn(attributes, content, start, end) for each <tag>…</tag> or <tag/> in s, with or without a prefix. content is null for
+     an empty tag. Stops when fn returns false, and at a tag that is never closed. */
+  var OPEN = {};
+  function each(s, tag, fn) {
+    var re = OPEN[tag] || (OPEN[tag] = new RegExp("<((?:\\w+:)?)" + tag + "(?=[\\s>/])", "g")), m, a, b, close, e;
+    re.lastIndex = 0;
+    while ((m = re.exec(s))) {
+      a = re.lastIndex; b = s.indexOf(">", a); if (b < 0) return;
+      if (s.charCodeAt(b - 1) === 47) { if (fn(s.slice(a, b - 1), null, m.index, b + 1) === false) return; re.lastIndex = b + 1; continue; }
+      close = "</" + m[1] + tag + ">"; e = s.indexOf(close, b + 1); if (e < 0) return;
+      if (fn(s.slice(a, b), s.slice(b + 1, e), m.index, e + close.length) === false) return;
+      re.lastIndex = e + close.length;
+    }
+  }
+  function first(s, tag) { var out = null; each(s, tag, function (a, c) { out = [a, c]; return false; }); return out; }
   function xml(s) {
-    var root = { n: "", a: {}, c: [], t: "" }, stack = [root], p = 0, re = /<(\/?)([^\s>\/!?]+)([^>]*?)(\/?)>/g, m, at = /([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g, q;
+    var root = { n: "", a: {}, c: [], t: "" }, stack = [root], p = 0, re = /<(\/?)([^\s>\/!?]+)([^>]*?)(\/?)>/g, m;
     if (s.indexOf("\r") >= 0) s = s.replace(/\r\n?/g, "\n");
-    if (s.indexOf("<![CDATA[") >= 0) s = s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, function (x, t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;"); });
-    s = s.replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/g, "");
+    s = spans(s, "<![CDATA[", "]]>", function (t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;"); });
+    s = spans(spans(spans(s, "<!--", "-->", none), "<?", "?>", none), "<!DOCTYPE", ">", none);
+    s = s.slice(0, s.lastIndexOf(">") + 1);                 // nothing after the last > can be a tag
     while ((m = re.exec(s))) {
       var top = stack[stack.length - 1];
       if (m.index > p) top.t += unesc(s.slice(p, m.index));
       p = re.lastIndex;
       var name = m[2].replace(/^.*:/, "");
       if (m[1]) { if (stack.length > 1) stack.pop(); continue; }
-      var node = { n: name, a: {}, c: [], t: "" }; at.lastIndex = 0;
-      while ((q = at.exec(m[3]))) node.a[q[1].replace(/^.*:/, "")] = unesc(q[3] !== undefined ? q[3] : q[4]);
+      var node = { n: name, a: {}, c: [], t: "" };
+      if (m[3]) attrsInto(m[3], node.a);
       top.c.push(node); if (!m[4] && stack.length < 2000) stack.push(node);
     }
     return root;
@@ -141,11 +180,10 @@ var ExcelForensics = (function () {
     return unx(s);
   }
   // the same from a raw piece of XML, for the shared strings and inline strings
-  var T_RE = /<(?:\w+:)?t\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?t>)/g;
   function runTextRaw(x) {
-    if (x.indexOf("rPh") >= 0) x = x.replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, "");
-    var s = "", m; T_RE.lastIndex = 0;
-    while ((m = T_RE.exec(x))) if (m[1]) s += content(m[1]);
+    var s = "";
+    if (x.indexOf("rPh") >= 0) { var kept = "", p = 0; each(x, "rPh", function (a, c, from, to) { kept += x.slice(p, from); p = to; }); x = kept + x.slice(p); }
+    each(x, "t", function (a, c) { if (c) s += content(c); });
     return unx(s);
   }
   function attr(s, name) {      // one attribute from the inside of a start tag
@@ -207,7 +245,7 @@ var ExcelForensics = (function () {
   function refEdit(f, cell, cols, rows) {
     return f.replace(REF_RE, function (m, d1, col, d2, row, e1, c1, e2, c2, g1, r1, g2, r2, at, all) {
       if (col === undefined && c1 === undefined && r1 === undefined) return m;
-      if (at > 0 && /[A-Za-z0-9_.\]]/.test(all[at - 1])) return m;
+      if (at > 0 && /[A-Za-z0-9_.\]\[]/.test(all[at - 1])) return m;          // part of a name, or a column name inside a table reference
       return col !== undefined ? cell(d1, col, d2, row) : c1 !== undefined ? cols(e1, c1, e2, c2) : rows(g1, r1, g2, r2);
     });
   }
@@ -342,7 +380,7 @@ var ExcelForensics = (function () {
       else if (id === 0x5c && !locked) { o = ver >= 8 ? str8(d, 2, end) : str5(d, 1, end); ctx.user = o.s.replace(/\s+$/, ""); }
       else if (id === 0x85 && !locked) { o = str(d + 6, 1, end); bounds.push({ at: u32(w, d), vis: w[d + 4] & 3, type: w[d + 5], name: o.s }); }
       else if (id === 0x85) bounds.push({ at: u32(w, d), vis: 0, type: 0, name: "" });
-      else if (id === 0xfc && !locked) { try { readSst({ at: d, end: end }); } catch (x) { R.skipped.push("The list of text in the workbook could not be read completely."); } }
+      else if (id === 0xfc && !locked) { try { readSst({ at: d, end: end }); } catch (x) { R.skipped.push("The list of text in the workbook could not be read completely."); ctx.partial = true; } }
       else if (id === 0x41e && !locked) { o = ver >= 8 ? str8(d + 2, 2, end) : str5(d + 2, 1, end); fmts[u16(w, d)] = o.s; }
       else if (id === 0xe0 && !locked) xfs.push(u16(w, d + 2));
       else if (id === 0x18 && !locked && ver >= 8 && len >= 15) {         // a defined name
@@ -368,10 +406,11 @@ var ExcelForensics = (function () {
       var S = newSheet(bd.name, k + 1, bd.vis === 1 ? "hidden" : bd.vis === 2 ? "veryHidden" : "visible", bd.type === 0 ? "worksheet" : bd.type === 2 ? "chart" : bd.type === 1 ? "macro" : bd.type === 6 ? "module" : "other");
       R.sheets.push(S); if (bd.type !== 0 && bd.type !== 1) return;
       var q = bd.at, depth = 0, last = null, notes = 0, authors = {}, lastExp = "", pending = [], shr = {}, arr = {};
-      if (q + 4 > w.length || u16(w, q) !== 0x0809) { R.skipped.push("The sheet " + bd.name + " could not be found in the file."); return; }
+      if (q + 4 > w.length || u16(w, q) !== 0x0809) { R.skipped.push("The sheet " + bd.name + " could not be found in the file."); ctx.partial = true; return; }
       while (q + 4 <= w.length) {
         var id = u16(w, q), len = u16(w, q + 2), d = q + 4, end = Math.min(w.length, d + len), o = null, r = u16(w, d), c = u16(w, d + 2), xf = u16(w, d + 4), v, j;
         q = d + len;
+        if (q > w.length) { R.skipped.push("The sheet " + clip(bd.name, 60) + " ends in the middle of a record, so its last cells may be missing."); ctx.partial = true; break; }
         if (id === 0x0809) { depth++; continue; }
         if (id === 0x0a) { if (--depth <= 0) break; continue; }
         if (depth > 1) continue;                                   // a chart placed on the sheet
@@ -506,12 +545,13 @@ var ExcelForensics = (function () {
     find(root, "scenario").forEach(function (s) { S.scenarios = (S.scenarios || []).concat([clip((s.a.name || "") + (s.a.user ? " (user " + s.a.user + ")" : ""), 80)]); });
     S.hyperlinks = find(kid(root, "hyperlinks"), "hyperlink").length;
   }
-  var CELL_RE = /<((?:\w+:)?)(row|c)\b([^>]*?)(\/?)>/g, V_RE = /<(?:\w+:)?v\b[^>]*>([\s\S]*?)<\/(?:\w+:)?v>/, F_RE = /<(?:\w+:)?f\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?f>)/;
+  var CELL_RE = /<((?:\w+:)?)(row|c)\b([^>]*?)(\/?)>/g;
   function readSheet(x, S, ctx) {
     var m = /<((?:\w+:)?)sheetData\b[^>]*?(\/?)>/.exec(x), head = x, body = "";
     if (m && m[2]) head = x.slice(0, m.index) + x.slice(m.index + m[0].length);
     else if (m) { var endTag = "</" + m[1] + "sheetData>", e = x.indexOf(endTag, m.index); body = x.slice(m.index + m[0].length, e < 0 ? x.length : e); head = x.slice(0, m.index) + (e < 0 ? "" : x.slice(e + endTag.length)); }
     sheetHead(parse(head), S);
+    body = body.slice(0, body.lastIndexOf(">") + 1);
     var re = CELL_RE, row = -1, col = -1, cells = S.cells, strings = ctx.strings, used = ctx.used, dates = ctx.dates, shared = {}, mm, a, close, j, inner, o, raw, fm, t, r, i, ch;
     re.lastIndex = 0;
     while ((mm = re.exec(body))) {
@@ -534,12 +574,12 @@ var ExcelForensics = (function () {
       inner = body.slice(re.lastIndex, j); re.lastIndex = j + close.length;
       t = attr(a, "t") || "n"; raw = undefined; fm = null;
       if (inner.charCodeAt(1) === 118 && inner.charCodeAt(2) === 62 && inner.indexOf("<", 3) === inner.length - 4) raw = inner.slice(3, -4);       // just <v>…</v>
-      else if (inner !== "") { var vm = V_RE.exec(inner); if (vm) raw = vm[1]; if (inner.indexOf("f") >= 0) fm = F_RE.exec(inner); }
+      else if (inner !== "") { var vm = first(inner, "v"); if (vm && vm[1] !== null) raw = vm[1]; if (inner.indexOf("f") >= 0) { var ff = first(inner, "f"); if (ff) fm = [ff[0], ff[1]]; } }
       if (raw === undefined && !fm && t !== "inlineStr") { blank(S, row, col); continue; }
       if (ctx.count >= MAX_CELLS) { S.truncated = true; break; }
       o = { r: row, c: col, s: +(attr(a, "s") || 0) };
       if (fm) {
-        var fa = fm[1] || "", ft = fm[2] ? content(fm[2]) : "", kind = fa ? attr(fa, "t") : undefined;
+        var fa = fm[0] || "", ft = fm[1] ? content(fm[1]) : "", kind = fa ? attr(fa, "t") : undefined;
         if (kind === "shared") {
           var si = attr(fa, "si");
           if (ft) { o.f = ft; o.fr = relative(ft, row, col); shared[si] = o; }
@@ -553,7 +593,7 @@ var ExcelForensics = (function () {
       if (raw !== undefined && raw.indexOf("<") >= 0) raw = content(raw);
       if (t === "s") { i = +raw; if (i < used.length) used[i] = 1; o.k = "s"; o.v = strings[i] === undefined ? "" : strings[i]; }
       else if (t === "str") { o.k = "s"; o.v = raw === undefined ? "" : unx(content(raw)); }
-      else if (t === "inlineStr") { o.k = "s"; var im = /<(?:\w+:)?is\b[^>]*>([\s\S]*)<\/(?:\w+:)?is>/.exec(inner); o.v = im ? runTextRaw(im[1]) : ""; }
+      else if (t === "inlineStr") { o.k = "s"; var im = first(inner, "is"); o.v = im && im[1] ? runTextRaw(im[1]) : ""; }
       else if (t === "b") { o.k = "b"; o.v = raw === "1"; }
       else if (t === "e") { o.k = "e"; o.v = raw === undefined ? "" : unesc(raw); }
       else if (t === "d") { o.k = "d"; o.v = raw || ""; }
@@ -574,16 +614,16 @@ var ExcelForensics = (function () {
     var sep = count(/\t/g) > count(/,/g) ? "\t" : count(/;/g) > count(/,/g) ? ";" : ",";
     for (i = 0; i < s.length; i++) {
       ch = s[i];
-      if (q) { if (ch === "\"") { if (s[i + 1] === "\"") { cur += "\""; i++; } else q = false; } else cur += ch; }
+      if (q) { if (ch === "\"") { if (s[i + 1] === "\"") { cur += "\""; i++; } else q = false; } else if (cur.length < 32768) cur += ch; }
       else if (ch === "\"" && cur === "") q = true;
       else if (ch === sep) { row.push(cur); cur = ""; }
       else if (ch === "\n" || ch === "\r") { if (ch === "\r" && s[i + 1] === "\n") i++; row.push(cur); rows.push(row); row = []; cur = ""; }
-      else cur += ch;
+      else if (cur.length < 32768) cur += ch;           // more than a cell of a workbook can hold: the rest of the field is dropped
     }
     if (cur || row.length) { row.push(cur); rows.push(row); }
     for (var y = 0; y < rows.length && cells.length < MAX_CELLS; y++) rows[y].forEach(function (v, x) {
       v = v.trim(); if (v === "") return;
-      if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v)) cells.push({ r: y, c: x, s: 0, k: "n", v: +v, raw: /e/i.test(v) ? tidy(v) : v.replace(/^\+/, "").replace(/^(-?)\./, "$10.").replace(/^(-?)0+(?=\d)/, "$1").replace(/\.$/, "") });      // zeros at the end are kept: in a text file they were written on purpose
+      if (v.length < 400 && /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v)) cells.push({ r: y, c: x, s: 0, k: "n", v: +v, raw: /e/i.test(v) ? tidy(v) : v.replace(/^\+/, "").replace(/^(-?)\./, "$10.").replace(/^(-?)0+(?=\d)/, "$1").replace(/\.$/, "") });      // zeros at the end are kept: in a text file they were written on purpose
       else cells.push({ r: y, c: x, s: 0, k: "s", v: v });
     });
     return cells;
@@ -604,7 +644,7 @@ var ExcelForensics = (function () {
       if (R.texts[e.name] !== undefined) return R.texts[e.name];
       if (e.size > MAX_PART) { if (!quiet) R.skipped.push(e.name + " is too large to read here (" + Math.round(e.size / 1e6) + " MB unpacked)."); return null; }
       try { return textOf(await zipRead(b, e, MAX_PART)); }
-      catch (x) { if (!quiet) R.skipped.push(e.name + " could not be unpacked" + (x.message === "encrypted" ? " because it is encrypted." : x.message === "too large" ? " because it is larger than the zip file says." : ".")); return null; }
+      catch (x) { var why = e.name + " could not be unpacked" + (x.message === "encrypted" ? " because it is encrypted." : x.message === "too large" ? " because it is larger than the zip file says." : "."); if (!quiet && R.skipped.indexOf(why) < 0) R.skipped.push(why); return null; }
     }
     function has(name) { return !!by[String(name).toLowerCase()]; }
     for (i = 0; i < entries.length; i++) {         // small text parts are kept so that they can be opened on the page
@@ -657,7 +697,7 @@ var ExcelForensics = (function () {
     if (fv) { W.appName = fv.a.appName || ""; P("Written by", [fv.a.appName, fv.a.lastEdited && "last edited with version code " + fv.a.lastEdited, fv.a.lowestEdited && "lowest " + fv.a.lowestEdited, fv.a.rupBuild && "build " + fv.a.rupBuild].filter(Boolean).join(", "), wbPath); }
     if (abs && abs.a.url) { W.absPath = abs.a.url; P("Folder the file was saved in", abs.a.url, wbPath); add("note", "Saved folder path is stored", "The workbook records the folder it was last saved in: " + clip(abs.a.url, 200) + ". Paths often include a user name."); }
     if (ctx.date1904) P("Date system", "1904 (dates count from 1904-01-01, the old Mac setting)", wbPath);
-    var wp = kid(wb, "workbookProtection"); if (wp && (isTrue(wp.a.lockStructure) || wp.a.workbookPassword || wp.a.workbookHashValue)) add("note", "Workbook structure is protected", "The workbook has structure protection set, which stops sheets from being added, removed, or shown.");
+    var wp = kid(wb, "workbookProtection"); if (wp && (isTrue(wp.a.lockStructure) || wp.a.workbookPassword || wp.a.workbookHashValue)) add("note", "Workbook structure is protected", "The workbook has structure protection set, which stops sheets from being added, removed, hidden, or shown.");
     var fs = find(wb, "fileSharing")[0]; if (fs) add("note", "File sharing settings present", "The workbook stores a read-only recommendation or a write password" + (fs.a.userName ? ", with the user name " + clip(fs.a.userName, 80) : "") + ".");
     if (find(wb, "fileRecoveryPr").some(function (f) { return isTrue(f.a.repairLoad); })) add("note", "The file was repaired", "The workbook is marked as having been repaired by Excel when it was last opened. Repairs can drop parts that Excel could not read.");
     if (cp && cp.a.calcMode === "manual") add("note", "Calculation is set to manual", "Formulas in this workbook are not recalculated automatically. The stored results can be out of date with the cells they depend on.");
@@ -666,10 +706,7 @@ var ExcelForensics = (function () {
 
     // shared strings and styles
     var strings = [], sstPath = relType("sharedStrings") || (has(dirOf(wbPath) + "sharedStrings.xml") ? dirOf(wbPath) + "sharedStrings.xml" : ""), sst = sstPath ? await part(sstPath) : null;
-    if (sst) {
-      var SI = /<(?:\w+:)?si\b[^>\/]*(?:\/>|>([\s\S]*?)<\/(?:\w+:)?si>)/g, sm;
-      while ((sm = SI.exec(sst))) strings.push(sm[1] ? runTextRaw(sm[1]) : "");
-    }
+    if (sst) each(sst, "si", function (a, c) { strings.push(c ? runTextRaw(c) : ""); });
     sst = null;
     ctx.strings = strings; ctx.used = new Uint8Array(strings.length); ctx.dates = []; ctx.xfs = [];
     var stylePath = relType("styles") || dirOf(wbPath) + "styles.xml", st = (parse(await part(stylePath, true)) || { c: [] }).c[0];
@@ -686,10 +723,10 @@ var ExcelForensics = (function () {
       var kind = /chartsheet/.test(type) || /chartsheets\//.test(path) ? "chart" : /dialogsheet/.test(type) ? "dialog" : /macrosheet/.test(type) ? "macro" : "worksheet";
       var S = newSheet(sn.a.name || "", sn.a.sheetId, sn.a.state || "visible", kind); S.path = path; R.sheets.push(S);
       if (kind === "chart") continue;
-      if (!path || !has(path)) { R.skipped.push("The sheet " + clip(S.name, 60) + " has no part in the file" + (path ? " (" + path + ")" : "") + " and was not read."); continue; }
+      if (!path || !has(path)) { R.skipped.push("The sheet " + clip(S.name, 60) + " has no part in the file" + (path ? " (" + path + ")" : "") + " and was not read."); ctx.partial = true; continue; }
       if (ctx.count >= MAX_CELLS) { S.truncated = true; S.unread = true; continue; }
-      var sx = await part(path); if (sx === null) continue;
-      try { readSheet(sx, S, ctx); } catch (x) { R.skipped.push(path + " could not be read."); }
+      var sx = await part(path); if (sx === null) { ctx.partial = true; continue; }
+      try { readSheet(sx, S, ctx); } catch (x) { R.skipped.push(path + " could not be read."); ctx.partial = true; }
       sx = null;
       var srels = await rels(path), tableNotes = [];
       for (var k = 0; k < srels.length; k++) {
@@ -702,7 +739,6 @@ var ExcelForensics = (function () {
         }
       }
     }
-    if (R.sheets.some(function (s) { return s.truncated; })) R.skipped.push("The workbook has more than " + MAX_CELLS.toLocaleString("en-US") + " filled cells. Cells after that number were not read, so the checks on numbers and formulas cover only part of the workbook.");
     find(kid(wb, "definedNames"), "definedName").forEach(function (d) { var own = d.a.localSheetId !== undefined && R.sheets[+d.a.localSheetId] ? R.sheets[+d.a.localSheetId].name : ""; R.names.push({ name: d.a.name || "", value: clip(text(d), 160), hidden: isTrue(d.a.hidden), sheet: own }); });
     strings.forEach(function (s, k) { if (!ctx.used[k] && s.trim() !== "" && R.orphans.length < 5000) R.orphans.push(clip(s, 200)); });
     R.workbook.orphanCount = strings.reduce(function (n, s, k) { return n + (!ctx.used[k] && s.trim() !== "" ? 1 : 0); }, 0);
@@ -782,6 +818,9 @@ var ExcelForensics = (function () {
       var sorted = true, i, head = null, firstValue = null, nums = [], freq = new Map(), nf = 0;
       for (i = 1; i < cells.length; i++) if (cells[i].r < cells[i - 1].r) { sorted = false; break; }
       if (!sorted) cells.sort(function (a, b) { return a.r - b.r; });
+      // a damaged file can give one cell twice. The first copy is checked, and the report says so
+      var w = 1; for (i = 1; i < cells.length; i++) { if (cells[i].r === cells[w - 1].r) { S.repeatedCells = (S.repeatedCells || 0) + 1; continue; } cells[w++] = cells[i]; }
+      if (w < cells.length) cells.length = w;
       for (i = 0; i < cells.length; i++) {
         var c = cells[i];
         if (c.k === "s") { if (!head && c.v !== "" && c.fr === undefined) head = c; continue; }
@@ -846,7 +885,10 @@ var ExcelForensics = (function () {
           var info = shift ? id2 - Math.min(A.bv[i], B.bv[j]) : Math.min(iv, id2), chance = (log2pairs - info) * Math.LOG10E * Math.LN2;       // log10 of the number of such repeats expected by chance
           if (chance > -2) continue;
           if (out.length >= 20000) { capped = true; return; }
-          out.push({ length: n, distinct: distinct.size, shift: shift ? +c.toPrecision(10) : 0, chance: Math.round(chance * 10) / 10, A: A, B: B, i: i, j: j, values: A.raw.slice(i, i + Math.min(n, 8)) });
+          // does the run start at three or more places of one line, the same distance apart? (a fixed list that is gone through again and again)
+          var starts = [], even = 0;
+          if (A.line === B.line) { for (q = 0; q < p.length; q += 2) if (segs[p[q]].line === A.line) starts.push(segs[p[q]].pos + p[q + 1]); starts.sort(function (x, y) { return x - y; }); even = starts.length >= 3 ? starts[1] - starts[0] : 0; for (q = 2; q < starts.length && even; q++) if (starts[q] - starts[q - 1] !== even) even = 0; }
+          out.push({ even: even, length: n, distinct: distinct.size, shift: shift ? +c.toPrecision(10) : 0, chance: Math.round(chance * 10) / 10, A: A, B: B, i: i, j: j, values: A.raw.slice(i, i + Math.min(n, 8)) });
         }
       });
     }
@@ -870,10 +912,13 @@ var ExcelForensics = (function () {
       s.v.push(c.v); s.raw.push(c.raw); s.bv.push(bitsOf(c)); s.bd.push(0);
     }
   }
-  function stepBits(segs, from) {        // how rare each step between neighbors is, among all the steps of the same family of lines
-    var count = new Map(), n = 0, i, k, s, d;
-    for (k = from; k < segs.length; k++) { s = segs[k]; s.d = new Float64Array(s.v.length); for (i = 1; i < s.v.length; i++) { d = s.v[i] - s.v[i - 1]; if (d !== Math.round(d)) d = +d.toPrecision(10); s.d[i] = d; count.set(d, (count.get(d) || 0) + 1); n++; } }
-    for (k = from; k < segs.length; k++) { s = segs[k]; for (i = 1; i < s.v.length; i++) s.bd[i] = log2(n / count.get(s.d[i])); }
+  // how rare each step between neighbors is. Down a column a step is compared with all the steps of that column.
+  // Along rows (byPos) it is compared with the steps between the same two columns, since each pair of columns has its own usual steps
+  function stepBits(segs, from, byPos) {
+    var all = { m: new Map(), n: 0 }, at = new Map(), i, k, s, d, g;
+    function group(pos) { if (!byPos) return all; var x = at.get(pos); if (!x) at.set(pos, x = { m: new Map(), n: 0 }); return x; }
+    for (k = from; k < segs.length; k++) { s = segs[k]; s.d = new Float64Array(s.v.length); for (i = 1; i < s.v.length; i++) { d = s.v[i] - s.v[i - 1]; if (d !== Math.round(d)) d = +d.toPrecision(10); s.d[i] = d; g = group(s.pos + i); g.m.set(d, (g.m.get(d) || 0) + 1); g.n++; } }
+    for (k = from; k < segs.length; k++) { s = segs[k]; for (i = 1; i < s.v.length; i++) { g = group(s.pos + i); s.bd[i] = log2(g.n / g.m.get(s.d[i])); } }
   }
   function columnRuns(cols, R) {
     var segs = [], total = 0, MIN = 6;
@@ -885,19 +930,35 @@ var ExcelForensics = (function () {
     });
     segs = segs.filter(function (s) { return s.v.length >= MIN; });
     segs.forEach(function (s) { total += s.v.length; });
-    if (total > MAX_RUN_NUMBERS) { R.skipped.push("Repeated runs in columns were not searched because the workbook has more than " + MAX_RUN_NUMBERS.toLocaleString("en-US") + " typed numbers."); return []; }
-    return findRuns(segs, total, R, "columns").map(function (r) {
+    if (total > MAX_RUN_NUMBERS) { R.skipped.push("Repeated runs in columns were not searched because the workbook has more than " + MAX_RUN_NUMBERS.toLocaleString("en-US") + " numbers."); return []; }
+    var found = findRuns(segs, total, R, "columns").map(function (r) {
       var a = r.A.line, b = r.B.line, a0 = r.A.pos + r.i, b0 = r.B.pos + r.j, n = r.length, o = { dir: "column", length: n, distinct: r.distinct, shift: r.shift, chance: r.chance, values: r.values, labels: [a.label, b.label] };
       o.where = a.sheet + "!" + span(a.col, a0, a0 + n - 1) + " and " + b.sheet + "!" + span(b.col, b0, b0 + n - 1);
       o.a = { sheet: a.sheet, col: a.col, r0: a0, r1: a0 + n - 1 }; o.b = { sheet: b.sheet, col: b.col, r0: b0, r1: b0 + n - 1 };
       // why a repeat may be expected: a whole column that was copied, two columns that agree in the same rows,
-      // a block of rows whose labels repeat too, or a sorted or running sequence whose steps repeat
+      // a block of rows whose labels repeat too, a sorted or running sequence whose steps repeat,
+      // a column that is another column with rows left out, or a list that starts again at even intervals
       if (n >= 0.95 * a.nums.length || n >= 0.95 * b.nums.length) o.kind = "whole";
       else if (a0 === b0) o.kind = "aligned";
       else if (r.shift && monotone(r.A.v, r.i, n)) o.kind = "sequence";
-      else if (a.S === b.S) { var lab = labelsRepeat(cols, a, b, a0, b0, n); if (lab) { o.kind = "layout"; o.with = lab; } }
+      else {
+        var lab = a.S === b.S ? labelsRepeat(cols, a, b, a0, b0, n) : "";
+        if (lab) { o.kind = "layout"; o.with = lab; } else if (r.even && a === b) { o.kind = "periodic"; o.every = r.even; }
+      }
+      o.A = a; o.B = b;
       return o;
     });
+    // one column that is another column with some rows left out, as in a filtered or cleaned copy of a sheet:
+    // every number of the shorter column occurs in the longer one in the same order, and the runs cover at least half of it
+    var pairs = new Map();
+    found.forEach(function (o) { if (o.A === o.B) return; var k = o.A.name + "\n" + o.B.name, g = pairs.get(k); if (!g) pairs.set(k, g = { A: o.A, B: o.B, n: 0 }); g.n += o.length; });
+    pairs.forEach(function (g) {
+      var small = g.A.nums.length <= g.B.nums.length ? g.A.nums : g.B.nums, big = small === g.A.nums ? g.B.nums : g.A.nums, j = 0, i;
+      if (g.n >= 0.5 * small.length) for (i = 0; i < big.length && j < small.length; i++) if (big[i].raw === small[j].raw) j++;
+      g.subset = j === small.length;
+    });
+    found.forEach(function (o) { if (!o.kind && o.A !== o.B && pairs.get(o.A.name + "\n" + o.B.name).subset) o.kind = "subset"; delete o.A; delete o.B; });
+    return found;
   }
   function monotone(v, i, n) { var up = true, down = true, j; for (j = i + 1; j < i + n; j++) { if (v[j] < v[j - 1]) up = false; if (v[j] > v[j - 1]) down = false; } return up || down; }
   function shiftText(c) { return c < 0 ? "the same after subtracting " + (-c) : "the same after adding " + c; }
@@ -911,9 +972,34 @@ var ExcelForensics = (function () {
     }
     return "";
   }
+  /* Columns whose value is fixed by the value of another typed column on the sheet: a unit conversion, a score computed from
+     another column, or a trait that is the same on every row of one person. When two rows agree in the first column they agree
+     in the second as a matter of course, so the second adds nothing to how surprising a match between two rows is.
+     The first column must repeat its values often enough to show the rule. Of two columns that fix each other, the left one counts. */
+  function markDependent(cols) {
+    var use = cols.filter(function (c) { return c.nums.length >= 20 && c.freq.size >= 2; }), fixed = new Map();
+    if (use.length < 2 || use.length > 60) return;
+    function fixes(X, Y) {
+      var key = X.col + "," + Y.col, got = fixed.get(key); if (got !== undefined) return got;
+      got = false;
+      if (X.freq.size <= 0.9 * X.nums.length && X.freq.size * 1.1 + 2 >= Y.freq.size) {
+        var ym = rowMap(Y), seen = new Map(), m = 0, bad = 0, both = 0, varied = 0, lim = Math.min(X.nums.length, 20000), cap = 0.02 * lim, i, x, y, v;
+        if (Y.common === undefined) { Y.common = null; Y.freq.forEach(function (k, raw) { if (Y.common === null || k > Y.freq.get(Y.common)) Y.common = raw; }); }
+        for (i = 0; i < lim && bad <= cap; i++) {
+          x = X.nums[i]; y = ym.get(x.r); if (!y || y.k !== "n" || y.fr !== undefined) continue;
+          both++; if (X.freq.get(x.raw) < 2) continue;
+          m++; if (y.raw !== Y.common) varied++; v = seen.get(x.raw); if (v === undefined) seen.set(x.raw, y.raw); else if (v !== y.raw) bad++;
+        }
+        // a column that is nearly always one value agrees with any rule, so the rows away from that value have to follow the rule too
+        got = m >= 20 && m >= 0.2 * both && bad <= 0.02 * m && varied >= 10 && bad <= 0.1 * varied;
+      }
+      fixed.set(key, got); return got;
+    }
+    use.forEach(function (Y) { Y.dep = use.some(function (X) { return X !== Y && fixes(X, Y) && !(Y.col < X.col && fixes(Y, X)); }); });
+  }
   function rowRuns(S, cols, R) {
     var rows = new Map(), segs = [], total = 0, MIN = 6, n = 0;
-    cols.forEach(function (c) { var m = c.nums.length; c.nums.forEach(function (x) { var a = rows.get(x.r); if (!a) rows.set(x.r, a = []); x.b = log2(m / c.freq.get(x.raw)); a.push(x); }); });
+    cols.forEach(function (c) { var m = c.nums.length; c.nums.forEach(function (x) { var a = rows.get(x.r); if (!a) rows.set(x.r, a = []); x.b = c.dep ? 0 : log2(m / c.freq.get(x.raw)); a.push(x); }); });
     rows.forEach(function (cells, r) {
       if (cells.length < 8) return;
       cells.sort(function (a, b) { return a.c - b.c; });
@@ -921,7 +1007,7 @@ var ExcelForensics = (function () {
     });
     segs = segs.filter(function (s) { return s.v.length >= MIN; });
     if (n < 2 || !segs.length) return [];
-    stepBits(segs, 0);
+    stepBits(segs, 0, true);
     segs.forEach(function (s) { total += s.v.length; });
     if (total > MAX_RUN_NUMBERS) { R.skipped.push("Repeated runs along the rows of " + S.name + " were not searched because the sheet has too many numbers."); return []; }
     var out = [];
@@ -934,10 +1020,11 @@ var ExcelForensics = (function () {
     return out;
   }
   /* Rows whose typed numbers all match another row, or all but one. Columns that count up like an ID or a row number
-     are left out. A match is kept only when values that rare would be unlikely to line up by chance. */
+     are left out. A match is kept only when values that rare would be unlikely to line up by chance. Columns whose value
+     is fixed by another column (see markDependent) do not add to the rarity. */
   function rowChecks(S, cols) {
     var use = cols.filter(function (c) { var v = c.nums.map(function (x) { return x.v; }); return v.length >= 4 && !stepped(v) && !counter(v); }), rows = new Map(), exact = new Map(), half = new Map(), out = { same: [], near: [], rows: 0 };
-    use.forEach(function (c) { var m = c.nums.length; c.nums.forEach(function (x) { var a = rows.get(x.r); if (!a) rows.set(x.r, a = []); a.push({ c: c.col, raw: x.raw, v: x.v, b: log2(m / c.freq.get(x.raw)) }); }); });
+    use.forEach(function (c) { var m = c.nums.length; c.nums.forEach(function (x) { var a = rows.get(x.r); if (!a) rows.set(x.r, a = []); a.push({ c: c.col, raw: x.raw, v: x.v, b: c.dep ? 0 : log2(m / c.freq.get(x.raw)) }); }); });
     var list = []; rows.forEach(function (cells, r) { if (cells.length < 4) return; cells.sort(function (a, b) { return a.c - b.c; }); if (stepped(cells.map(function (x) { return x.v; }))) return; list.push({ r: r, cells: cells }); });
     out.rows = list.length; if (list.length < 2 || list.length > 400000) return out;
     var log2pairs = 2 * log2(list.length) - 1, key = function (cells, a, b) { var s = ""; for (var i = a; i < b; i++) s += cells[i].c + "=" + cells[i].raw + "|"; return s; };
@@ -956,7 +1043,7 @@ var ExcelForensics = (function () {
       for (var a = 0; a < g.length; a++) for (var b = a + 1; b < g.length; b++) {
         var A = g[a].cells, B = g[b].cells, diff = -1, nd = 0, bits = 0, kinds = new Set(), i;
         for (i = 0; i < A.length && nd < 2; i++) { if (A[i].c !== B[i].c) { nd = 9; break; } if (A[i].raw !== B[i].raw) { nd++; diff = i; } else { bits += Math.min(A[i].b, B[i].b); kinds.add(A[i].raw); } }
-        if (nd !== 1 || kinds.size < 4 || log2pairs - bits > log2(0.01)) continue;
+        if (nd !== 1 || kinds.size < 4 || log2pairs + log2(A.length) - bits > log2(0.01)) continue;        // any one of the columns could be the one that differs
         var id = g[a].r + "," + g[b].r; if (seen[id]) continue; seen[id] = 1;
         if (out.near.length < 2000) out.near.push({ rows: [g[a].r + 1, g[b].r + 1], n: A.length, col: colName(A[diff].c), values: [A[diff].raw, B[diff].raw] });
       }
@@ -1026,9 +1113,10 @@ var ExcelForensics = (function () {
        fills a tenth of the cells (a floor or ceiling would decide the result), columns where two digits take nine tenths
        of the values (rounded to 5 or 10, or coded), and columns named like an ID, a code, or a year. */
     if (fine.length >= 100 && fine.length >= 0.95 * n && dmax <= 4 && (dmax > 0 || out.max - out.min >= 50) && out.distinct >= 30 && out.topShare < 0.1 && !/\b(id|ids|code|zip|postal|postcode|phone|year)\b/i.test(col.label)) {
-      var obs = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], m = 0, x2 = 0, from = dmax > 0 && !col.S.padded ? 1 : 0, cells = 10 - from;
+      // a text file keeps final zeros only when its writer pads them, and then every value shows the same number of decimals
+      var obs = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], m = 0, x2 = 0, from = dmax > 0 && !(col.S.padded && count[dmax] === fine.length) ? 1 : 0, cells = 10 - from;
       var once = new Set();              // each different value counts once, so that a value repeated on several rows is not counted several times
-      nums.forEach(function (c, k) { if (dec[k] !== dmax || once.has(c.raw)) return; once.add(c.raw); obs[c.raw.charCodeAt(c.raw.length - 1) - 48]++; m++; });
+      nums.forEach(function (c, k) { var dg = c.raw.charCodeAt(c.raw.length - 1) - 48; if (dec[k] !== dmax || dg < from || once.has(c.raw)) return; once.add(c.raw); obs[dg]++; m++; });
       var sorted = obs.slice(from).sort(function (a, b) { return b - a; });
       if (m >= 100 && m >= 0.5 * out.distinct && sorted[0] + sorted[1] < 0.9 * m) {
         for (i = from; i < 10; i++) x2 += Math.pow(obs[i] - m / cells, 2) / (m / cells);
@@ -1227,6 +1315,7 @@ var ExcelForensics = (function () {
       }
     } catch (e) { R.error = "The file could not be read. It may be damaged, or it may use a feature this page does not know."; R.detail = String(e && e.message || e); }
     if (R.error) { R.sheets = []; return R; }
+    if (R.sheets.some(function (s) { return s.truncated; }) && R.file.kind !== "Delimited text (CSV)") R.skipped.push("The workbook has more than " + MAX_CELLS.toLocaleString("en-US") + " filled cells. Cells after that number were not read, so the checks on numbers and formulas cover only part of the workbook.");
     report(R, ctx, add, opts || {});
     return R;
   }
@@ -1237,11 +1326,11 @@ var ExcelForensics = (function () {
     var tc = Date.parse(W.created || ""), tm = Date.parse(W.modified || "");
     if (tc === tc && tm === tm && tm < tc - 60000) add("info", "Last saved before it was created", "The properties give " + W.created + " as the creation time and " + W.modified + " as the last save. This happens when one of the two times was written in local time and the other was not, when a file is built from a template or a copy, and when a computer's clock was off.");
     if (TEMPLATE_TIMES[W.created] && /excel/i.test(W.program || "")) add("info", "Creation time is a built-in value", W.created + " is the creation time Excel puts in every new blank workbook of some versions. It is not the time this workbook was started.");
-    if (/excel/i.test(W.program || "") && W.appName && W.appName !== "xl") add("note", "Two programs are named", "The document properties give the program as " + clip(W.program, 60) + ", and the workbook part says it was written by " + clip(W.appName, 40) + ". A file made in one program and saved in another keeps some of the first program's properties.");
+    if (/excel/i.test(W.program || "") && W.appName && W.appName !== "xl") add("note", "Two programs are named", "The document properties give the program as " + clip(W.program, 60) + ", and the workbook part says it was written by " + clip(W.appName, 40) + ". A file made in one program and saved in another can keep some of the first program's properties.");
     if (W.listedSheets && W.listedSheets.length) {
       var now = R.sheets.filter(function (s) { return s.kind === "worksheet" && s.state !== "veryHidden"; }).map(function (s) { return s.name; }), then = W.listedSheets, gone = then.filter(function (n) { return now.indexOf(n) < 0; }), fresh = now.filter(function (n) { return then.indexOf(n) < 0; });
       if (!R.sheets.length) add("info", "Sheets named in the properties", list(then.map(function (n) { return clip(n, 40); }), 30) + ".");
-      else if (gone.length || fresh.length) add("note", "Sheet list in the properties differs from the workbook", "When Excel saves a workbook it writes the names of its worksheets into the document properties. Here that list is " + list(then.map(function (n) { return clip(n, 40); }), 12) + ", and the workbook holds " + list(now.map(function (n) { return clip(n, 40); }), 12) + ". A difference means another program changed the sheets after Excel last saved the file, or wrote the properties itself.");
+      else if (gone.length || fresh.length) add("note", "Sheet list in the properties differs from the workbook", "When Excel saves a workbook it writes the names of its worksheets into the document properties. Here that list is " + list(then.map(function (n) { return clip(n, 40); }), 12) + ", and the worksheets in the workbook are " + list(now.map(function (n) { return clip(n, 40); }), 12) + (R.sheets.some(function (s) { return s.kind === "worksheet" && s.state === "veryHidden"; }) ? " (very hidden sheets are not part of Excel's list and are left out here)" : "") + ". A difference usually means that a program other than Excel changed the sheets after the list was written, or wrote the list itself.");
     }
     // sheets
     var hidden = R.sheets.filter(function (s) { return s.state !== "visible"; }), allCols = [], total = { cells: 0 };
@@ -1267,7 +1356,9 @@ var ExcelForensics = (function () {
 
     // leftovers and extras
     var orphans = W.orphanCount || R.orphans.length;
-    if (orphans) add("note", plural(orphans, "piece") + " of text stored but not shown in any cell", "The workbook's list of text still holds entries that no cell uses. These are usually left from cells that were deleted or overwritten. Some programs that write Excel files also leave them. Examples: " + R.orphans.slice(0, 6).map(function (s) { return "\"" + clip(s, 50) + "\""; }).join(", ") + (orphans > 6 ? ", and " + (orphans - 6) + " more" : "") + ".");
+    // text used only on a sheet that was not read would look unused
+    if (ctx.partial || R.sheets.some(function (s) { return s.truncated || s.unread; })) { if (orphans) R.skipped.push("Text stored but not used by any cell is not reported, because not every sheet was read in full."); orphans = 0; R.orphans = []; W.orphanCount = 0; }
+    if (orphans) add("note", plural(orphans, "piece") + " of text stored but not shown in any cell", "The workbook's list of text holds entries that no cell uses. They can be left from cells that were deleted or overwritten, and some programs that write Excel files leave such entries as a matter of course. The file does not show which. Examples: " + R.orphans.slice(0, 6).map(function (s) { return "\"" + clip(s, 50) + "\""; }).join(", ") + (orphans > 6 ? ", and " + (orphans - 6) + " more" : "") + ".");
     if (R.links.length) add("note", plural(R.links.length, "link") + " to other files", "The workbook refers to: " + list(R.links, 5) + ". Paths can name folders and users, and the workbook keeps a copy of the values it last read.");
     var hn = R.names.filter(function (n) { return n.hidden && !/^_xlnm\.|^_xlfn\.|^_xlpm\.|^_xleta\./.test(n.name); }), bad = R.names.filter(function (n) { return /#REF!/.test(n.value); });
     if (hn.length) add("note", plural(hn.length, "hidden defined name"), list(hn.map(function (n) { return clip(n.name, 60) + " = " + clip(n.value, 80); }), 8, "; ") + ".");
@@ -1275,7 +1366,7 @@ var ExcelForensics = (function () {
     var nComments = 0, authors = {}; R.comments.forEach(function (c) { nComments += c.n; c.authors.forEach(function (a) { authors[a] = 1; }); });
     if (R.comments.length) add("info", plural(nComments, "comment"), (Object.keys(authors).length ? "Authors: " + list(Object.keys(authors).map(function (a) { return clip(a, 60); }), 10) + ". " : "") + list([].concat.apply([], R.comments.map(function (c) { return c.sample.map(function (s) { return (c.sheet ? c.sheet + "!" : "") + s; }); })), 4, " | "));
     R.pivots.slice(0, 20).forEach(function (p) {
-      add("note", "Pivot table cache", "A pivot table keeps its own copy of its source data" + (p.source ? " (" + clip(p.source, 80) + ")" : "") + (p.records ? ", " + p.records + " records" : "") + (p.by ? ", last refreshed by " + clip(p.by, 60) : "") + (p.when ? " on " + p.when : "") + ". The copy can hold rows that were later changed or deleted in the sheet." + (p.missing ? " The source sheet, " + clip(p.missing, 60) + ", is not in this workbook." : "") + (p.outside ? " The source is in another file." : "") + (p.rowsNow !== undefined ? " The source range now covers " + plural(p.rowsNow, "row") + " of data." : "") + " Part: " + p.part + ".");
+      add("note", "Pivot table cache", "A pivot table keeps its own copy of its source data" + (p.source ? " (" + clip(p.source, 80) + ")" : "") + (p.records ? ", " + p.records + " records" : "") + (p.by ? ", last refreshed by " + clip(p.by, 60) : "") + (p.when ? " on " + p.when : "") + ". The copy can hold rows that were later changed or deleted in the sheet." + (p.missing ? " The source sheet, " + clip(p.missing, 60) + ", is not in this workbook." : "") + (p.outside ? " The source is in another file." : "") + (p.rowsNow !== undefined ? " The source range named in the cache covers " + plural(p.rowsNow, "row") + " below its header row, which is not the number of records." : "") + " Part: " + p.part + ".");
     });
     if (R.pivots.length > 20) add("note", "More pivot table caches", (R.pivots.length - 20) + " more pivot caches are listed under Everything that was read.");
     if (has(/vbaProject\.bin$/i).length) add("note", "Macros present", "The workbook contains a VBA project (" + has(/vbaProject\.bin$/i)[0].name + "). This page does not read macro code.");
@@ -1287,17 +1378,18 @@ var ExcelForensics = (function () {
     if (has(/(^|\/)connections\.xml$/i).length || has(/(^|\/)queryTables\//i).length) add("note", "Data connections present", "The workbook defines connections to outside data (connections.xml or query tables), which can name servers, files, and queries.");
     if (has(/^customXml\//i).length) add("info", "Custom XML parts", has(/^customXml\//i).length + " parts under customXml, often added by SharePoint or other document systems.");
     var stamps = {}; R.parts.forEach(function (p) { if (p.date) stamps[p.date] = 1; }); W.stamps = Object.keys(stamps).sort();
-    if (W.stamps.length) add("info", "Zip timestamps", W.stamps.length === 1 && /^1980-01-01|^1980-00-00/.test(W.stamps[0]) ? "Every part is stamped " + W.stamps[0] + ", which is what Excel writes. The stamps carry no information here." : "The parts inside the file are stamped " + (W.stamps.length > 3 ? "from " + W.stamps[0] + " to " + W.stamps[W.stamps.length - 1] : W.stamps.join(", ")) + ". Excel itself writes 1980-01-01, so other stamps suggest the file was written or repacked by another program, and give that program's clock time.");
+    if (W.stamps.length) add("info", "Zip timestamps", W.stamps.length === 1 && /^1980-01-01|^1980-00-00/.test(W.stamps[0]) ? "Every part is stamped " + W.stamps[0] + ", which is what Excel writes. The stamps carry no information here." : "The parts inside the file are stamped " + (W.stamps.length > 3 ? "from " + W.stamps[0] + " to " + W.stamps[W.stamps.length - 1] : W.stamps.join(", ")) + ". Excel stamps every part 1980-01-01, so other stamps suggest that another program wrote or repacked the file. They come from the clock of the computer that did so and say nothing about when the data were entered.");
 
     // numbers
-    R.sheets.forEach(function (S) { if (S.cells && S.cells.length) { S.cols = columns(S); allCols = allCols.concat(S.cols); } });
+    R.sheets.forEach(function (S) { if (S.cells && S.cells.length) { S.cols = columns(S); allCols = allCols.concat(S.cols); if (S.repeatedCells) R.skipped.push("The sheet " + clip(S.name, 60) + " gives a value to the same cell more than once, in " + plural(S.repeatedCells, "place") + ". Only the first value of each such cell was checked."); } });
     var colRuns = columnRuns(allCols, R), rowRunsAll = [];
     R.sheets.forEach(function (S) {
       if (!S.cols) return;
+      markDependent(S.cols); if (opts.keepCells) S.dependent = S.cols.filter(function (c) { return c.dep; }).map(function (c) { return c.name; });
       var rr = rowRuns(S, S.cols, R); if (rr.length) { var many = rr.length > Math.max(20, 0.02 * S.stats.rows); rowRunsAll = rowRunsAll.concat(rr.slice(0, 100)); add(many ? "info" : "note", plural(rr.length, "repeated run") + " along the rows of " + clip(S.name, 60), "The same numbers appear side by side in two different rows. The least likely by chance is " + rr[0].length + " numbers" + (rr[0].shift ? ", " + shiftText(rr[0].shift) : "") + ": " + rr[0].where + " (" + rr[0].values.join(", ") + (rr[0].length > rr[0].values.length ? ", …" : "") + ")." + (many ? " There are many of these, which is usual when one person or unit takes several rows." : " This is expected when one person or unit takes several rows, and when rows share set values.")); }
       var rc = rowChecks(S, S.cols);
-      if (rc.same.length) { var inRows = rc.same.reduce(function (a, g) { return a + g.rows.length; }, 0), lots = inRows > Math.max(10, 0.05 * rc.rows); R.rows.push({ sheet: S.name, groups: rc.same.slice(0, 200), total: rc.same.length }); add(lots ? "info" : "note", plural(rc.same.length, "set") + " of identical rows in " + clip(S.name, 60), "Rows whose typed numbers all match another row, where a match by chance would be unlikely. The largest: rows " + list(rc.same[0].rows, 10) + " (" + rc.same[0].values.join(", ") + (rc.same[0].n > 6 ? ", …" : "") + ")." + (lots ? " Many rows are involved, which points to the layout of the sheet." : " Columns that count up like an ID are ignored.")); }
-      if (rc.near.length) { var lots2 = rc.near.length > Math.max(10, 0.02 * rc.rows); R.near.push({ sheet: S.name, pairs: rc.near.slice(0, 200), total: rc.near.length }); add(lots2 ? "info" : "note", plural(rc.near.length, "pair") + " of rows that differ in one number in " + clip(S.name, 60), "Two rows match in every typed number except one. For example, rows " + rc.near[0].rows.join(" and ") + " match in " + (rc.near[0].n - 1) + " numbers and differ in column " + rc.near[0].col + " (" + rc.near[0].values.join(" and ") + ")." + (lots2 ? " There are many such pairs, which is usual when one person or unit takes several rows." : " This is expected when one person or unit takes several rows.")); }
+      if (rc.same.length) { var inRows = rc.same.reduce(function (a, g) { return a + g.rows.length; }, 0), lots = inRows > Math.max(10, 0.05 * rc.rows); R.rows.push({ sheet: S.name, groups: rc.same.slice(0, 200), total: rc.same.length }); add(lots ? "info" : "note", plural(rc.same.length, "set") + " of identical rows in " + clip(S.name, 60), "Rows whose numbers all match another row, where a match by chance would be unlikely. Results of formulas are not compared. The largest: rows " + list(rc.same[0].rows, 10) + " (" + rc.same[0].values.join(", ") + (rc.same[0].n > 6 ? ", …" : "") + ")." + (lots ? " Many rows are involved, which points to the layout of the sheet." : " Columns that count up like an ID are ignored.")); }
+      if (rc.near.length) { var lots2 = rc.near.length > Math.max(10, 0.02 * rc.rows); R.near.push({ sheet: S.name, pairs: rc.near.slice(0, 200), total: rc.near.length }); add(lots2 ? "info" : "note", plural(rc.near.length, "pair") + " of rows that differ in one number in " + clip(S.name, 60), "Two rows match in every number except one. Results of formulas are not compared. For example, rows " + rc.near[0].rows.join(" and ") + " match in " + (rc.near[0].n - 1) + " numbers and differ in column " + rc.near[0].col + " (" + rc.near[0].values.join(" and ") + ")." + (lots2 ? " There are many such pairs, which is usual when one person or unit takes several rows." : " This is expected when one person or unit takes several rows.")); }
       relatedColumns(S, S.cols, R).forEach(function (p) { if (R.related.length < 300) R.related.push(p); });
     });
     // a whole-column match on one sheet is reported once, as a pair of related columns
@@ -1305,10 +1397,10 @@ var ExcelForensics = (function () {
     W.runCount = colRuns.length; R.runs = colRuns.slice(0, 200).concat(rowRunsAll.slice(0, 100));
     if (colRuns.length) {
       var kindCount = function (k) { return colRuns.filter(function (r) { return r.kind === k; }).length; }, some = function (k, one, many) { return k ? " " + (colRuns.length === 1 ? "It " + one : k === colRuns.length ? "All of them " + many : k === 1 ? "One " + one : k + " " + many) : ""; };
-      var strong = colRuns.filter(function (r) { return !r.kind && r.chance <= -6 && r.length >= 8 && r.distinct >= 5; }), top = strong[0] || colRuns.filter(function (r) { return !r.kind; })[0] || colRuns[0], whole = kindCount("whole"), lay = kindCount("layout"), ali = kindCount("aligned"), seq = kindCount("sequence");
-      add(strong.length ? "flag" : "note", plural(colRuns.length, "repeated run") + " of numbers", "The same numbers appear in a row in two places. " + (top === colRuns[0] ? "The least likely by chance" : "The first to look at") + " is " + top.length + " numbers" + (top.shift ? ", " + shiftText(top.shift) : "") + ": " + top.where + " (" + top.values.join(", ") + (top.length > top.values.length ? ", …" : "") + ")." + some(whole, "covers a whole column, which is what a copied column looks like.", "cover a whole column, which is what a copied column looks like.") + some(ali, "is in the same rows of two columns, which is common when two columns record related things.", "are in the same rows of two columns, which is common when two columns record related things.") + some(lay, "repeats together with the labels in a nearby column, which is what a repeated block of rows looks like.", "repeat together with the labels in a nearby column, which is what a repeated block of rows looks like.") + some(seq, "is a rising or falling sequence that repeats its steps, as counters and sorted codes do.", "are rising or falling sequences that repeat their steps, as counters and sorted codes do.") + " Repeats are expected in some layouts, such as one participant on several rows, or a column copied to another sheet on purpose.");
+      var strong = colRuns.filter(function (r) { return !r.kind && r.chance <= -6 && r.length >= 8 && r.distinct >= 5; }), top = strong[0] || colRuns.filter(function (r) { return !r.kind; })[0] || colRuns[0], whole = kindCount("whole"), lay = kindCount("layout"), ali = kindCount("aligned"), seq = kindCount("sequence"), sub = kindCount("subset"), per = kindCount("periodic");
+      add(strong.length ? "flag" : "note", plural(colRuns.length, "repeated run") + " of numbers", "The same numbers appear in a row in two places. " + (top === colRuns[0] ? "The least likely by chance" : "The first to look at") + " is " + top.length + " numbers" + (top.shift ? ", " + shiftText(top.shift) : "") + ": " + top.where + " (" + top.values.join(", ") + (top.length > top.values.length ? ", …" : "") + ")." + some(whole, "covers a whole column, which is what a copied column looks like.", "cover a whole column, which is what a copied column looks like.") + some(ali, "is in the same rows of two columns, which is common when two columns record related things.", "are in the same rows of two columns, which is common when two columns record related things.") + some(lay, "repeats together with the labels in a nearby column, which is what a repeated block of rows looks like.", "repeat together with the labels in a nearby column, which is what a repeated block of rows looks like.") + some(seq, "is a rising or falling sequence that repeats its steps, as counters and sorted codes do.", "are rising or falling sequences that repeat their steps, as counters and sorted codes do.") + some(sub, "is in a column that equals another column once some rows are left out, which is what a filtered or cleaned copy of a sheet looks like.", "are in columns that equal another column once some rows are left out, which is what a filtered or cleaned copy of a sheet looks like.") + some(per, "starts again at even intervals down its column, which is what a fixed list of conditions or items looks like.", "start again at even intervals down their column, which is what a fixed list of conditions or items looks like.") + " Repeats are expected in some layouts, such as one participant on several rows, or a column copied to another sheet on purpose.");
     }
-    if (R.related.length) add("note", plural(R.related.length, "pair") + " of columns that match", "Typed columns where one equals the other, or the other plus or times a constant, in at least nine rows out of ten: " + list(R.related.map(describeRelated), 4, "; ") + ". Rows that hold a column's most common value are left out of the count. Copies, unit changes, and repeated measures that did not change are ordinary reasons. Rows that break the pattern show where the two columns part.");
+    if (R.related.length) add("note", plural(R.related.length, "pair") + " of columns that match", "Columns of plain numbers (no formulas) where one equals the other, or the other plus or times a constant, in at least nine rows out of ten: " + list(R.related.map(describeRelated), 4, "; ") + ". Rows that hold a column's most common value are left out of the count. Copies, unit changes, and repeated measures that did not change are ordinary reasons. Rows that break the pattern show where the two columns part.");
 
     // columns of typed numbers
     var checked = [], tested = 0;
@@ -1323,10 +1415,10 @@ var ExcelForensics = (function () {
       if (o.styled) o.notes.push(plural(o.styled.length, "cell") + " with a different " + (o.styledHow.join(" and ") || "format") + ": " + list(o.styled, 12) + ".");
       if (o.text) o.notes.push(plural(o.text.length, "number") + " stored as text: " + list(o.text, 8) + ".");
     });
-    if (uneven.length) add("note", "Uneven last digits in " + plural(uneven.length, "column"), list(uneven.map(function (o) { return o.name + ": " + pText(o.digitP) + ", " + o.digitN + " different values, digits " + (o.digits[0] === null ? "1" : "0") + " to 9 occur " + o.digits.filter(function (d) { return d !== null; }).join(", ") + " times"; }), 4, "; ") + ". Measured values usually end in each digit about equally often. Rounding, a habit of reading an instrument to the nearest 5 or 10, prices, and values computed from other numbers all give uneven digits for ordinary reasons." + (uneven.some(function (o) { return o.digits[0] === null; }) ? " In a workbook a final 0 after the decimal point is not stored, so for columns with decimals only the digits 1 to 9 are compared." : "") + (tested > 1 ? " The threshold allows for the " + tested + " columns that were tested." : ""));
+    if (uneven.length) add("note", "Uneven last digits in " + plural(uneven.length, "column"), list(uneven.map(function (o) { return o.name + ": " + pText(o.digitP) + ", " + o.digitN + " different values, digits " + (o.digits[0] === null ? "1" : "0") + " to 9 occur " + o.digits.filter(function (d) { return d !== null; }).join(", ") + " times"; }), 4, "; ") + ". Measured values usually end in each digit about equally often. Rounding, a habit of reading an instrument to the nearest 5 or 10, prices, and values computed from other numbers all give uneven digits for ordinary reasons." + (uneven.some(function (o) { return o.digits[0] === null; }) ? " A workbook does not store a final 0 after the decimal point, and many programs leave it out of text files too, so for columns with decimals only the digits 1 to 9 are compared." : "") + (tested > 1 ? " The threshold allows for the " + tested + " columns that were tested." : ""));
     if (prec.length) add("note", "Cells with more decimals than the rest of their column", list(prec.map(function (o) { return o.name + ", usually " + plural(o.usualDecimals, "decimal") + ": " + list(o.precision, 6); }), 5, "; ") + ". A value with extra decimals was often pasted or computed rather than typed like its neighbors.");
     if (filled.length) add("note", "One value repeated far more than any other", list(filled.map(function (o) { return o.name + ": " + o.filled + " in " + o.topCount + " of " + o.n + " cells"; }), 6, "; ") + ". A default entry, a code for a missing value, and a filled-in average all look like this.");
-    if (styled.length) { var cellsS = [].concat.apply([], styled.map(function (o) { return o.styled.map(function (r) { return o.sheet + "!" + r; }); })), how = {}; styled.forEach(function (o) { o.styledHow.forEach(function (h) { how[h] = 1; }); }); add("note", plural(cellsS.length, "cell") + " formatted differently from the rest of " + (cellsS.length === 1 ? "its column" : "their columns"), (cellsS.length <= 10 ? cellsS.join(", ") : list(bySheet(styled), 4, "; ")) + ". The difference is in the " + (Object.keys(how).join(", ") || "format") + ". Someone may have marked these cells, or they may have been pasted from elsewhere."); }
+    if (styled.length) { var cellsS = [].concat.apply([], styled.map(function (o) { return o.styled.map(function (r) { return o.sheet + "!" + r; }); })), how = {}; styled.forEach(function (o) { o.styledHow.forEach(function (h) { how[h] = 1; }); }); add("note", plural(cellsS.length, "cell") + " formatted differently from the rest of " + (cellsS.length === 1 ? "its column" : styled.length === 1 ? "their column" : "their columns"), (cellsS.length <= 10 ? cellsS.join(", ") : list(bySheet(styled), 4, "; ")) + ". The difference is in the " + (Object.keys(how).join(", ") || "format") + ". Someone may have marked these cells, or they may have been pasted from elsewhere."); }
     if (asText.length) add("note", "Numbers stored as text", list(asText.map(function (o) { return o.name + ": " + list(o.text, 6); }), 5, "; ") + ". Formulas and most statistics skip these cells. They often come from pasting or from typing an apostrophe first.");
     W.columnCount = checked.length; R.columns = checked.slice(0, 1500).map(function (o) { return { name: o.name, n: o.n, computed: o.computed, distinct: o.distinct, min: o.min, max: o.max, decimals: o.decimals, long: o.long, digits: o.digits, digitP: o.digitP, notes: o.notes }; });
     if (checked.length > 1500) R.skipped.push("The table of columns lists the first 1,500 of " + checked.length + " columns of numbers. All of them were checked.");
@@ -1336,17 +1428,17 @@ var ExcelForensics = (function () {
     allCols.forEach(function (c) { var o = formulaChecks(c); if (o) fc.push(o); });
     R.sheets.forEach(function (S) { if (S.cells && S.cells.length) constantCheck(S).forEach(function (x) { x.sheet = S.name; consts.push(x); reported.add(x.cell); }); });
     var typedCols = fc.filter(function (o) { return o.typed; });
-    if (typedCols.length) add(typedCols.some(function (o) { return o.formulas >= 20; }) ? "flag" : "note", "Typed numbers among formulas", list(typedCols.map(function (o) { return o.name + ": " + plural(o.typed.length, "typed number") + " among " + o.formulas + " formulas (" + list(o.typed, 8) + ")"; }), 6, "; ") + ". A typed number inside a column of formulas does not change when its inputs change. It can be a correction, a pasted value, or a formula that was overwritten.");
+    if (typedCols.length) add(typedCols.some(function (o) { return o.formulas >= 20; }) ? "flag" : "note", "Plain numbers among formulas", list(typedCols.map(function (o) { return o.name + ": " + plural(o.typed.length, "plain number") + " among " + o.formulas + " formulas (" + list(o.typed, 8) + ")"; }), 6, "; ") + ". A plain number is a cell that holds a number and no formula. Inside a column of formulas it does not change when its inputs change. It can be a correction, a pasted value, or a formula that was overwritten. The file does not show which.");
     if (consts.length) {
       var added = consts.filter(function (x) { return x.kind === "added"; });
-      add(added.length ? "flag" : "note", plural(consts.length, "formula") + " with a number that the same formula elsewhere does not have", list(consts.map(function (x) { return x.sheet + "!" + showFormula(x.cell) + (x.kind === "added" ? " is the formula of " + x.others + " other cells with " + x.number + " added at the " + x.where : " has " + x.number + " where " + x.others + " cells with the same formula have " + x.usual); }), 6, "; ") + ". A constant typed into one copy of a formula shifts or scales that one result. It can be a deliberate adjustment for a special case.");
+      add(added.length ? "flag" : "note", plural(consts.length, "formula") + " with a number that the same formula elsewhere does not have", list(consts.map(function (x) { return x.sheet + "!" + showFormula(x.cell) + (x.kind === "added" ? " is the formula of " + x.others + " other cells with " + x.number + " added at the " + x.where : " has " + x.number + " where " + x.others + " cells with the same formula have " + x.usual); }), 6, "; ") + ". A constant that is in only one copy of a formula shifts or scales that one result. It can be a deliberate adjustment for a special case.");
     }
     var unlike = [];
     fc.forEach(function (o) { if (!o.offCells) return; var off = o.offCells.filter(function (c) { return !reported.has(c); }); if (off.length) unlike.push({ name: o.name, formulas: o.formulas, off: off.map(showFormula), usual: showFormula(o.usualCell), few: off.length <= Math.max(2, 0.05 * o.formulas) }); });
-    if (unlike.length) add(unlike.some(function (o) { return o.few && o.formulas >= 20; }) ? "flag" : "note", "Formulas unlike the rest of their column", list(unlike.map(function (o) { return o.name + ": " + o.off.length + " of " + o.formulas + " formulas " + (o.off.length === 1 ? "differs" : "differ") + " from the usual form (" + o.usual + "): " + list(o.off, 5, "; "); }), 5, ". ") + ". A formula can differ for good reasons, such as a subtotal or a special case. Totals that refer to their own column are not counted.");
-    R.formulas = typedCols.map(function (o) { return { column: o.name, kind: "typed numbers among " + o.formulas + " formulas", cells: o.typed.slice(0, 100) }; }).concat(consts.slice(0, 200).map(function (x) { return { column: x.sheet + "!" + colName(x.cell.c), kind: x.kind === "added" ? "number added to a formula used in " + x.others + " other cells" : "different number from " + x.others + " cells with the same formula (" + x.usual + ")", cells: [showFormula(x.cell)] }; })).concat(unlike.map(function (o) { return { column: o.name, kind: "unlike the usual form (" + o.usual + ")", cells: o.off.slice(0, 100) }; }));
+    if (unlike.length) add(unlike.some(function (o) { return o.few && o.formulas >= 20; }) ? "flag" : "note", "Formulas unlike the rest of their column", list(unlike.map(function (o) { return o.name + ": " + o.off.length + " of " + o.formulas + " formulas " + (o.off.length === 1 ? "differs" : "differ") + " from the usual form (" + o.usual + "): " + list(o.off, 5, "; "); }), 5, ". ") + ". A formula can differ for good reasons, such as a subtotal or a special case. Totals that refer to their own column are not counted, and neither are the first and last formula of a column.");
+    R.formulas = typedCols.map(function (o) { return { column: o.name, kind: "plain numbers among " + o.formulas + " formulas", cells: o.typed.slice(0, 100) }; }).concat(consts.slice(0, 200).map(function (x) { return { column: x.sheet + "!" + colName(x.cell.c), kind: x.kind === "added" ? "number added to a formula used in " + x.others + " other cells" : "different number from " + x.others + " cells with the same formula (" + x.usual + ")", cells: [showFormula(x.cell)] }; })).concat(unlike.map(function (o) { return { column: o.name, kind: "unlike the usual form (" + o.usual + ")", cells: o.off.slice(0, 100) }; }));
     R.chain.forEach(function (c) {
-      add("flag", "Formulas out of sequence in " + clip(c.sheet, 60) + "!" + c.col, "Excel lists this column's " + c.n + " formulas in an internal order that follows the rows, except for " + list(c.groups.map(function (g) { return (g.rows.length > 1 ? "rows " : "row ") + compress(g.rows) + ", listed between rows " + g.between.join(" and "); }), 6, "; ") + ". Cells that are cut and pasted keep their old place in this list, so this is the pattern that moving rows leaves behind. Other edits can change the order too, so it shows that something was rearranged and not why.");
+      add("flag", "Formulas out of sequence in " + clip(c.sheet, 60) + "!" + c.col, "Excel's calculation chain lists this column's " + c.n + " formulas in row order, except for " + list(c.groups.map(function (g) { return (g.rows.length > 1 ? "rows " : "row ") + compress(g.rows) + ", listed between rows " + g.between.join(" and "); }), 6, "; ") + ". A cell that is cut and pasted keeps its old place in the chain, so moving rows after their formulas were entered leaves this pattern. Excel also reorders the chain itself when it recalculates, and other edits can change it. The order is a reason to look at these rows. It does not show that they were moved, or why.");
     });
     if (R.sheets.length && !total.cells && !R.findings.some(function (f) { return /not read/.test(f.title); })) add("info", "No filled cells", R.sheets.some(function (s) { return s.kind === "chart"; }) && !R.sheets.some(function (s) { return s.kind !== "chart"; }) ? "The workbook holds only chart sheets, so there are no cells to check. The numbers behind a chart are stored inside the chart parts, which this page does not read." : "None of the sheets has a filled cell, so the checks on numbers and formulas had nothing to read.");
     var order = { flag: 0, note: 1, info: 2 }; R.findings.forEach(function (f, i) { f.i = i; }); R.findings.sort(function (a, b) { return order[a.level] - order[b.level] || a.i - b.i; }); R.findings.forEach(function (f) { delete f.i; });

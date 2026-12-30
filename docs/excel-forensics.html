@@ -391,9 +391,9 @@ window.MathJax = {
 
 
 <p>A tool for examining a data file the way a forensic reader would. Add an Excel workbook (.xlsx, .xlsm, or the older .xls) or a CSV file. The page lists what the file says about its own history, what is hidden or left over inside it, and which numbers and formulas look unusual, and it writes the findings to a PDF report you can file.</p>
-<p>A finding is a place to look and a question to ask. Repeated values, typed-over formulas, hidden sheets, and editing leftovers all have ordinary explanations. Everything runs in your browser, so the file is never uploaded.</p>
+<p>A finding is a place to look and a question to ask. Repeated values, numbers in place of formulas, hidden sheets, and editing leftovers all have ordinary explanations. Everything runs in your browser, so the file is never uploaded.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="excel-forensics/excel.css?v=f8d2de44">
+<link rel="stylesheet" href="excel-forensics/excel.css?v=6f77d29f">
 <div class="as-app sim-page" id="xf-app">
   <div class="xf-top">
     <label class="xf-slot"><input type="file" accept=".xlsx,.xlsm,.xltx,.xltm,.xls,.xlt,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"><span class="xf-name">Choose a workbook</span><span class="xf-hint">.xlsx, .xlsm, .xls, or .csv, or drop one here</span></label>
@@ -402,21 +402,21 @@ window.MathJax = {
   <p class="xf-status" role="status"></p>
   <div class="xf-out"></div>
 </div>
-<script src="excel-forensics/xlsx.js?v=31f09e64"></script>
-<script src="excel-forensics/report.js?v=00433161"></script>
-<script src="excel-forensics/app.js?v=bc480c25"></script>
+<script src="excel-forensics/xlsx.js?v=9176cce3"></script>
+<script src="excel-forensics/report.js?v=c40b537a"></script>
+<script src="excel-forensics/app.js?v=43e223a9"></script>
 <section id="what-it-checks" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-checks">What it checks</h2>
-<p>The findings come in three levels. <em>Check first</em> marks things that most often matter. <em>Unusual</em> marks things that are often innocent. <em>For the record</em> is information with no judgment attached.</p>
+<p>The findings come in three levels. <em>Check first</em> marks things that most often matter. <em>Unusual</em> marks things that often have an ordinary explanation. <em>For the record</em> is information with no judgment attached.</p>
 <section id="the-files-own-history" class="level3">
 <h3 class="anchored" data-anchor-id="the-files-own-history">The file’s own history</h3>
 <ul>
 <li><em>Document properties</em>: author, the person who last saved the file, creation and save times, the program and its version, company, and any custom properties. The page says when the creation time is the fixed one that Excel puts in every new blank workbook, when the last save is dated before the creation, and when the properties name two different programs.</li>
 <li><em>Saved folder path</em>: Excel can record the folder a file was last saved in, which often includes a user name.</li>
-<li><em>Sheet list in the properties</em>: Excel writes the names of the worksheets into the properties each time it saves. If that list does not match the sheets in the file, another program changed the workbook afterward.</li>
+<li><em>Sheet list in the properties</em>: Excel writes the names of the worksheets into the properties each time it saves. If that list does not match the sheets in the file, another program probably changed the workbook afterward or wrote the list itself.</li>
 <li><em>Links to other files</em>, <em>hyperlinks to local files</em>, <em>data connections</em>, <em>comments</em> with their authors, the people named in threaded comments, and the user names kept in custom views.</li>
 <li><em>Change history</em>: a workbook that was shared with change tracking keeps a log. The page lists who saved it and when, and the recorded changes with their old and new values.</li>
-<li><em>Zip timestamps</em>: an .xlsx file is a zip folder. Excel stamps every part 1980-01-01, so other stamps suggest another program wrote or repacked the file. The page also reports a part name that occurs twice, since programs differ in which copy they read.</li>
+<li><em>Zip timestamps</em>: an .xlsx file is a zip folder. Excel stamps every part 1980-01-01, so other stamps suggest another program wrote or repacked the file. They say nothing about when the data were entered. The page also reports a part name that occurs twice, since programs differ in which copy they read.</li>
 <li><em>SHA-256</em> of the file, so that a report can be tied to the exact file that was read.</li>
 </ul>
 </section>
@@ -424,7 +424,7 @@ window.MathJax = {
 <h3 class="anchored" data-anchor-id="hidden-and-left-over">Hidden and left over</h3>
 <ul>
 <li><em>Hidden and very hidden sheets</em>, hidden rows and columns, filters, and the last recorded sort.</li>
-<li><em>Text stored but not used</em>: Excel keeps one list of all the text in a workbook. Entries that no cell uses are usually left from cells that were deleted or overwritten.</li>
+<li><em>Text stored but not used</em>: Excel keeps one list of all the text in a workbook. Entries that no cell uses can be left from cells that were deleted or overwritten. Some programs that write Excel files also leave such entries as a matter of course, and the file does not show which happened.</li>
 <li><em>Hidden defined names</em>, and names that point at deleted cells.</li>
 <li><em>Pivot table caches</em>, which hold their own copy of the source data and can keep rows that were later changed in the sheet. The page says when the source sheet is no longer in the workbook.</li>
 <li><em>Cells far from the rest</em>: a few cells that sit past a wide gap of empty rows or columns, and formatted but empty cells beyond the last filled row or column.</li>
@@ -434,12 +434,12 @@ window.MathJax = {
 </section>
 <section id="numbers" class="level3">
 <h3 class="anchored" data-anchor-id="numbers">Numbers</h3>
-<p>These checks use the numbers that were typed in. Results of formulas are left out, because a formula explains its own result.</p>
+<p>These checks use plain numbers: cells that hold a number and no formula. Results of formulas are left out, because a formula explains its own result. The page can’t tell whether a plain number was typed, pasted, or written by a program.</p>
 <ul>
-<li><em>Repeated runs</em>: six or more numbers in a row that appear twice, in one column or in two, on any sheets. The search also finds runs that match after a constant is added, and runs that repeat across two rows. A repeat is kept only when values that common would be unlikely to line up by chance. Each run is marked when there is an ordinary reading: a whole column that was copied, two columns that agree in the same rows, a block of rows whose labels repeat too, or a counter that repeats its steps. Only runs with none of these marks count toward <em>Check first</em>.</li>
-<li><em>Identical rows</em> and <em>rows that differ in one number</em>, ignoring columns that count up like an ID.</li>
-<li><em>Columns that match</em>: typed columns where one equals another, or another plus or times a constant, in at least nine rows out of ten. The rows that break the pattern are listed.</li>
-<li><em>Last digits</em>: for a column of measured values, the final recorded digit should be spread about evenly. The page gives a chi-square test and allows for the number of columns it tested. Excel does not store a final 0 after the decimal point, so for columns with decimals the test covers the digits 1 to 9 of the values that use the column’s full number of decimals. Each different value counts once. The test applies to measurements and not to counts, rounded scores, or computed values.</li>
+<li><em>Repeated runs</em>: six or more numbers in a row that appear twice, in one column or in two, on any sheets. The search also finds runs that match after a constant is added, and runs that repeat across two rows. A repeat is kept only when values that common would be unlikely to line up by chance. Each run is marked when there is an ordinary reading: a whole column that was copied, two columns that agree in the same rows, a block of rows whose labels repeat too, a counter that repeats its steps, a column that equals another once some rows are left out, or a list that starts again at even intervals down its column. Only runs with none of these marks count toward <em>Check first</em>. The chance figure shown with each run is a rough estimate that treats the values in a column as unrelated to each other.</li>
+<li><em>Identical rows</em> and <em>rows that differ in one number</em>, ignoring columns that count up like an ID. A column whose value is fixed by another column, such as a unit conversion, does not make a match count as more surprising.</li>
+<li><em>Columns that match</em>: columns of plain numbers where one equals another, or another plus or times a constant, in at least nine rows out of ten. The rows that break the pattern are listed.</li>
+<li><em>Last digits</em>: for a column of measured values, the final recorded digit should be spread about evenly. The page gives a chi-square test and allows for the number of columns it tested. Excel does not store a final 0 after the decimal point, and many programs leave it out of CSV files, so for columns with decimals the test covers the digits 1 to 9 of the values that use the column’s full number of decimals. Each different value counts once. The test applies to measurements and not to counts, rounded scores, or computed values.</li>
 <li><em>Odd precision</em>: a few cells with more decimals than the rest of their column.</li>
 <li><em>Numbers stored as text</em>, one value with decimals that fills much of a column, and cells whose fill, font, or number format differs from the rest of their column.</li>
 </ul>
@@ -447,10 +447,10 @@ window.MathJax = {
 <section id="formulas" class="level3">
 <h3 class="anchored" data-anchor-id="formulas">Formulas</h3>
 <ul>
-<li><em>Typed numbers among formulas</em>: a column that is almost all formulas, with a few cells where a number was typed in.</li>
+<li><em>Plain numbers among formulas</em>: a column that is almost all formulas, with a few cells that hold a number and no formula.</li>
 <li><em>A number added to a formula</em>: each formula is rewritten relative to its own cell, so a formula filled down a column reads the same in every row. The page reports a formula that is the same as many others on the sheet except for a number added at the end or the front, and a formula that uses a different number from all the others like it.</li>
-<li><em>Formulas unlike their column</em>: the other formulas that differ from the usual one in their column. Totals that refer to their own column are left alone.</li>
-<li><em>Calculation chain</em>: Excel keeps a list of formula cells in the order it works through them. A column that was filled down appears there in row order, and a cell that is cut and pasted keeps its old place. Rows that were moved therefore sit in the list between two rows that are neighbors on the sheet. This is the check <a href="https://datacolada.org/109">Data Colada</a> used to show that rows in a published data set had been moved.</li>
+<li><em>Formulas unlike their column</em>: the other formulas that differ from the usual one in their column. Totals that refer to their own column, and the first and last formula of a column, are left alone.</li>
+<li><em>Calculation chain</em>: Excel keeps a list of formula cells in the order it works through them. A column that was filled down appears there in row order, and a cell that is cut and pasted keeps its old place. Rows that were moved after their formulas were entered therefore sit in the list between two rows that are neighbors on the sheet. Excel also reorders the list itself when it recalculates, so an odd order is a reason to look at those rows and not proof that they were moved. <a href="https://datacolada.org/109">Data Colada</a> describes this kind of check.</li>
 </ul>
 </section>
 </section>
