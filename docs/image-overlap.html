@@ -519,9 +519,9 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=19893399"></script>
+<script src="image-overlap/engine.js?v=cfcb3863"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/overlap.js?v=d449e6eb"></script>
+<script src="image-overlap/overlap.js?v=3fb4993e"></script>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
@@ -545,7 +545,7 @@ window.MathJax = {
 </section>
 <section id="western-blots" class="level2">
 <h2 class="anchored" data-anchor-id="western-blots">Western blots</h2>
-<p>This tab runs four checks on every image: shared backgrounds, repeated bands, painted areas, and the seams described under <a href="#splices">Splices</a>.</p>
+<p>This tab runs five checks on every image: shared backgrounds, repeated bands, painted areas, faint breaks in the background, and the seams described under <a href="#splices">Splices</a>.</p>
 <section id="shared-backgrounds" class="level3">
 <h3 class="anchored" data-anchor-id="shared-backgrounds">Shared backgrounds</h3>
 <p>Two blots can have different bands and still share the same background. This is hard to see, because the background of a blot is usually a nearly even gray. It becomes visible when the black point is raised and the white point is lowered, which spreads those few grays over the full range from black to white.</p>
@@ -556,7 +556,8 @@ window.MathJax = {
 <li><em>Background shared</em> is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out.</li>
 <li><em>Above chance</em> compares the best alignment with all the other ways to place one image over the other. The app needs at least 7.5 standard deviations to report a match, and more for flipped or resized images.</li>
 </ul>
-<p>When several images share a background, the app links them into one group and shows just enough pairs to connect them. It checks flipped, upside-down, and resized backgrounds, but not other rotations, and it skips the flipped ones when there are more than 12 images.</p>
+<p>A patch of background can also be copied within one image, for example to cover a band. The app reports a patch like this only when its grain matches almost exactly and the match disappears a few pixels away, because compression produces weaker repeats on its own.</p>
+<p>When several images share a background, the app links them into one group and shows just enough pairs to connect them. For images of different sizes, it compares the blot areas first, without the white margins, and then the whole pictures. It checks flipped, upside-down, and resized backgrounds, but not other rotations, and it skips the flipped ones when there are more than 12 images.</p>
 <p>The comparison depends on faint grain, so use the original files. Heavy JPEG compression, blurring, and strong contrast adjustment can erase the grain, and then a shared background can’t be found. A shared background can also be legitimate. One membrane is often exposed more than once or probed for several proteins, so check whether the images are described as separate experiments.</p>
 </section>
 <section id="repeated-bands" class="level3">
@@ -578,6 +579,11 @@ window.MathJax = {
 <li>Heavy JPEG compression, which flattens small blocks. Their values differ from block to block, so most of them are ruled out.</li>
 <li>Drawings and diagrams.</li>
 </ul>
+</section>
+<section id="faint-breaks" class="level3">
+<h3 class="anchored" data-anchor-id="faint-breaks">Faint breaks</h3>
+<p>A patch pasted over the background, or a box painted in a gray that is close but not equal, leaves a straight edge where the background shifts by a few gray levels. The shift is too small to see until the contrast is raised. The app looks for straight horizontal and vertical lines where the background on one side is slightly but consistently lighter than on the other, and gives more weight to two lines that meet at a corner. The arrow follows the line in the animation, as it does for a seam.</p>
+<p>A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, so a break tells you where to look and not what happened. Breaks with a gradual edge and breaks in very noisy backgrounds are missed.</p>
 <p>Paint that is blurred, textured, or copied from another part of the film will be missed, and so will pure black or white. If you box an area, the app reports any large flat fill inside it.</p>
 </section>
 </section>
@@ -619,6 +625,7 @@ window.MathJax = {
 <p>For backgrounds, the app removes bands, lettering, and lines, evens out the shading, and keeps only the fine grain. It then correlates the grain of the two images at every possible offset. Unrelated blots give similar low values everywhere. Two copies of one background give a single sharp peak. The outlines come from correlating the grain again in small patches at that offset.</p>
 <p>For repeated bands, it separates dark blobs from the background of each panel, drops letters and size marks, and fits one band onto the other with an affine transformation and one change of brightness and contrast. A second fit gives less weight to the parts that disagree, so that a copy with one edited corner still lines up.</p>
 <p>For painted areas, it looks for pixels whose 5 × 5 neighborhood holds a single value in all three color channels, and joins the ones that touch. It then checks what lies at the edge of each large area: real grain of about the same tone, or a band whose edge fades over several pixels.</p>
+<p>For faint breaks, it averages the background along short stretches of each row and column and compares the two sides of every possible line. It keeps lines where the step is small, has the same sign along most of the length, and is sharp across one or two pixels.</p>
 <p>For splices, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column of a panel and keeps the lines that stand far above the rest. If a panel was enlarged, which blurs a seam, it is first shrunk to about its original resolution.</p>
 
 

@@ -279,6 +279,10 @@
     } else if (seam) {
       tiles = [["Seam", m.turned ? "Horizontal" : "Vertical"], ["Length", Math.round(m.to - m.from) + " px"], ["Share of panel", Math.round(100 * Math.min(1, m.full)) + "%"]];
       text = "The arrow follows a straight " + (m.turned ? "horizontal" : "vertical") + " line where the pixels on either side don't continue into each other" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ".";
+      if (m.faint) {
+        tiles = [["Faint break", m.turned ? "Horizontal" : "Vertical"], ["Length", Math.round(m.to - m.from) + " px"], ["Step", "about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + " gray levels"]];
+        text = "The arrow follows a faint straight " + (m.turned ? "horizontal" : "vertical") + " line where the background shifts by about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + " gray levels" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ". It shows only with the contrast raised. The edge of a pasted or painted patch looks like this, and so does a membrane that was cut.";
+      }
     } else if (what === "band") {
       tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Outline that matches", Math.round(100 * m.outline) + "%"], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Resized", Math.abs(h.scale - 1) < 0.03 ? "No" : Math.round(h.scale * 100) + "%"]];
       text = line(m).replace("The magenta piece matches the cyan piece", m.part ? "Most of the magenta band matches the cyan band" : "The magenta band matches the cyan band") + (m.part ? " Part of it differs, so one of them may have been edited." : "") + (m.own ? " For comparison, " + Math.round(100 * m.own) + "% of the outline matches when a band is laid over its own mirror image." : "") + (m.count > 2 ? " " + m.count + " bands are linked as copies of one another." : "");
@@ -293,7 +297,7 @@
     $(".io-say").textContent = text; canvas.setAttribute("aria-label", "Animation. " + text);
     $(".io-list").hidden = found.length < 2;
     var count = {};
-    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), c = count[y] = (count[y] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? "Seam " + c : y === "paint" ? "Painted " + (pics.length > 1 ? f.pic + 1 : c) : y === "band" ? "Band " + c : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
+    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), n = y === "seam" && f.faint ? "break" : y, c = count[n] = (count[n] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? (f.faint ? "Break " : "Seam ") + c : y === "paint" ? "Painted " + (pics.length > 1 ? f.pic + 1 : c) : y === "band" ? "Band " + c : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
     $(".io-whole").hidden = seam || what === "paint" || what === "band" || m.a === m.b;
     build();
   }
@@ -470,7 +474,7 @@
     var d = g.getImageData(b[0], b[1], Math.max(1, b[2]), Math.max(1, b[3])).data, v = [], i;
     for (i = 0; i < d.length; i += 4) v.push((d[i] + d[i + 1] + d[i + 2]) / 3);
     v.sort(function (p, q) { return p - q; });
-    var lo = v[Math.floor(v.length * 0.15)], hi = v[Math.floor(v.length * 0.85)], c = (lo + hi) / 2, half = Math.max(9, (hi - lo) * 0.9), k = 127 / half;
+    var lo = v[Math.floor(v.length * 0.15)], hi = v[Math.floor(v.length * 0.85)], c = (lo + hi) / 2, half = Math.max(m.faint ? 4 : 9, (hi - lo) * 0.9), k = 127 / half;
     var x0 = Math.max(0, Math.floor(S.near[0])), y0 = Math.max(0, Math.floor(S.near[1])), x1 = Math.min(A.w, Math.ceil(S.near[2])), y1 = Math.min(A.h, Math.ceil(S.near[3]));
     var im = g.getImageData(x0, y0, x1 - x0, y1 - y0);
     for (i = 0; i < im.data.length; i++) if ((i & 3) !== 3) im.data[i] = 128 + (im.data[i] - c) * k;
