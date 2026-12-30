@@ -15,7 +15,7 @@ var ExcelReport = (function () {
     }
     if (line || !out.length) out.push(line); return out;
   }
-  function Doc(footer) {
+  function Doc(footer, logo) {
     var pages = [[]], y = H - M;
     function page() { pages.push([]); y = H - M; }
     function need(h) { if (y - h < M + 18) page(); }
@@ -25,16 +25,17 @@ var ExcelReport = (function () {
       text: function (s, o) { o = o || {}; var size = o.size || 10, font = o.font || "F1", x = M + (o.indent || 0), lead = size * 1.38, lines = wrap(s, size, font, W - M - x); lines.forEach(function (l, i) { need(lead); y -= lead; put(l, x + (i && o.hang ? o.hang : 0), size, font, o.gray); }); if (o.after !== 0) y -= o.after === undefined ? 4 : o.after; },
       h1: function (s) { need(60); y -= 8; D.text(s, { size: 20, font: "F2", after: 6 }); },
       h2: function (s) { need(70); y -= 12; D.text(s, { size: 13, font: "F2", after: 2 }); pages[pages.length - 1].push("0.6 G 0.5 w " + M + " " + (y - 1).toFixed(1) + " m " + (W - M) + " " + (y - 1).toFixed(1) + " l S"); y -= 7; },
-      pair: function (k, v) { var kw = 150, lines = wrap(v, 9.5, "F1", W - 2 * M - kw), lead = 13; need(lead); lines.forEach(function (l, i) { need(lead); y -= lead; if (!i) put(plain(k), M, 9.5, "F2", 0.25); put(l, M + kw, 9.5, "F1"); }); y -= 2; },
+      pair: function (k, v) { var kw = 150, lines = wrap(v, 9.5, "F1", W - 2 * M - kw - (logo && pages.length === 1 && y > H - M - 110 ? 96 : 0)), lead = 13; need(lead); lines.forEach(function (l, i) { need(lead); y -= lead; if (!i) put(plain(k), M, 9.5, "F2", 0.25); put(l, M + kw, 9.5, "F1"); }); y -= 2; },
       mono: function (s) { wrap(s, 8, "F3", W - 2 * M).forEach(function (l) { need(10.5); y -= 10.5; put(l, M, 8, "F3"); }); },
       bytes: function () {
         var enc = function (s) { var b = new Uint8Array(s.length), i; for (i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; }, objs = [], n = pages.length, kidsRef = [], i;
         objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
         objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"; objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"; objs[5] = "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>";
+        var first = 6; if (logo) { var raw = ""; for (i = 0; i < logo.bytes.length; i++) raw += String.fromCharCode(logo.bytes[i]); objs[6] = "<< /Type /XObject /Subtype /Image /Width " + logo.w + " /Height " + logo.h + " /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode /Length " + raw.length + " >>\nstream\n" + raw + "\nendstream"; first = 7; }
         for (i = 0; i < n; i++) {
-          var foot = "BT /F1 8 Tf 0.4 g " + M + " 34 Td (" + plain(footer).replace(/[\\()]/g, "\\$&") + ") Tj ET BT /F1 8 Tf 0.4 g " + (W - M - 60) + " 34 Td (Page " + (i + 1) + " of " + n + ") Tj ET", body = pages[i].join("\n") + "\n" + foot;
-          objs[6 + 2 * i] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents " + (7 + 2 * i) + " 0 R >>";
-          objs[7 + 2 * i] = "<< /Length " + body.length + " >>\nstream\n" + body + "\nendstream"; kidsRef.push((6 + 2 * i) + " 0 R");
+          var foot = "BT /F1 8 Tf 0.4 g " + M + " 34 Td (" + plain(footer).replace(/[\\()]/g, "\\$&") + ") Tj ET BT /F1 8 Tf 0.4 g " + (W - M - 60) + " 34 Td (Page " + (i + 1) + " of " + n + ") Tj ET", lw = 78, body = pages[i].join("\n") + "\n" + foot + (logo && !i ? "\nq " + lw + " 0 0 " + (lw * logo.h / logo.w).toFixed(1) + " " + (W - M - lw) + " " + (H - M - lw * logo.h / logo.w + 14).toFixed(1) + " cm /Im1 Do Q" : "");
+          objs[first + 2 * i] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>" + (logo ? " /XObject << /Im1 6 0 R >>" : "") + " >> /Contents " + (first + 1 + 2 * i) + " 0 R >>";
+          objs[first + 1 + 2 * i] = "<< /Length " + body.length + " >>\nstream\n" + body + "\nendstream"; kidsRef.push((first + 2 * i) + " 0 R");
         }
         objs[2] = "<< /Type /Pages /Kids [" + kidsRef.join(" ") + "] /Count " + n + " >>";
         var out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n", off = [], k;
@@ -47,11 +48,13 @@ var ExcelReport = (function () {
     return D;
   }
   function size(n) { return n > 1048576 ? (n / 1048576).toFixed(2) + " MB" : n > 1024 ? (n / 1024).toFixed(1) + " KB" : n + " bytes"; }
-  function build(R, when) {
-    var D = Doc("Excel forensics report: " + R.file.name + (R.file.sha256 ? "   SHA-256 " + R.file.sha256.slice(0, 16) + "..." : "")), TAG = { flag: "FLAG", note: "NOTE", info: "INFO" }, n;
+  // logo: { bytes: a grayscale JPEG, w, h }, drawn at the top right of the first page
+  function build(R, when, logo) {
+    var D = Doc("Excel Forensics \xb7 Matthew B. Jan\xe9 \xb7 " + R.file.name + (R.file.sha256 ? " \xb7 SHA-256 " + R.file.sha256.slice(0, 12) + "..." : ""), logo), TAG = { flag: "FLAG", note: "NOTE", info: "INFO" }, n;
     D.h1("Excel forensics report");
+    D.text("Excel Forensics by Matthew B. Jan\xe9 \xb7 matthewbjane.com/excel-forensics.html", { size: 9.5, gray: 0.3, after: 10 });
     D.pair("File", R.file.name); D.pair("Type", R.file.kind); D.pair("Size", size(R.file.bytes) + " (" + R.file.bytes + " bytes)"); if (R.file.sha256) D.pair("SHA-256", R.file.sha256);
-    D.pair("Report made", when + ", by the Excel Forensics page at matthewbjane.com (version " + R.version + ")");
+    D.pair("Report made", when + " (Excel Forensics version " + R.version + ")");
     D.gap(4);
     D.text("This report lists what the file contains and what looks unusual in it. It was produced by fixed, automatic checks and has not been reviewed by a person. Nothing here shows why a feature is present. Repeated values, typed-over formulas, hidden sheets, and leftovers from editing all have ordinary explanations, so each item is a place to look and a question to ask. The SHA-256 value identifies the exact file that was read.", { size: 9.5, gray: 0.25 });
     D.h2("Findings");

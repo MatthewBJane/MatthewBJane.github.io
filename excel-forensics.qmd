@@ -9,6 +9,7 @@ resources:
   - excel-forensics/app.js
   - excel-forensics/excel.css
   - excel-forensics/example.xlsx
+  - excel-forensics/logo.jpg
   - artifact-simulator/simulator.css
 ---
 
@@ -22,7 +23,7 @@ A finding is a place to look and a question to ask. Repeated values, typed-over 
 <div class="as-app sim-page" id="xf-app">
   <div class="xf-top">
     <label class="xf-slot"><input type="file" accept=".xlsx,.xlsm,.xltx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"><span class="xf-name">Choose a workbook</span><span class="xf-hint">.xlsx, .xlsm, or .csv, or drop one here</span></label>
-    <button type="button" class="xf-example">Try a simulated example</button>
+    <div class="xf-side"><button type="button" class="xf-example">Try a simulated example</button><button type="button" class="btn btn-primary xf-clear" hidden>Clear</button></div>
   </div>
   <p class="xf-status" role="status"></p>
   <div class="xf-out"></div>

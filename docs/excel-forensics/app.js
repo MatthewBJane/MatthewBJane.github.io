@@ -2,7 +2,10 @@
 (function () {
   "use strict";
   var app = document.getElementById("xf-app"); if (!app) return;
-  var $ = function (s) { return app.querySelector(s); }, R = null, busy = false;
+  var $ = function (s) { return app.querySelector(s); }, R = null, busy = false, logo = null;
+  // the logo for the PDF report
+  fetch("excel-forensics/logo.jpg").then(function (r) { return r.ok ? r.arrayBuffer() : null; }).then(function (b) { if (b) logo = { bytes: new Uint8Array(b), w: 420, h: 357 }; }).catch(function () {});
+  function clear() { if (busy) return; R = null; $(".xf-out").innerHTML = ""; $(".xf-name").textContent = "Choose a workbook"; $(".xf-clear").hidden = true; say(""); }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
   function say(t, bad) { var s = $(".xf-status"); s.textContent = t; s.hidden = !t; s.classList.toggle("is-bad", !!bad); }
   function size(n) { return n > 1048576 ? (n / 1048576).toFixed(2) + " MB" : n > 1024 ? (n / 1024).toFixed(1) + " KB" : n + " bytes"; }
@@ -13,7 +16,7 @@
   function pretty(x) { var d = 0; return x.replace(/>\s*</g, ">\n<").split("\n").map(function (l) { if (/^<\//.test(l)) d = Math.max(0, d - 1); var s = new Array(d + 1).join("  ") + l; if (/^<[^!?\/][^>]*[^\/]>$/.test(l) && !/<\/[^>]+>$/.test(l)) d++; return s; }).join("\n"); }
 
   async function take(file) {
-    if (busy || !file) return; busy = true; $(".xf-out").innerHTML = ""; say("Reading " + file.name + "…");
+    if (busy || !file) return; busy = true; $(".xf-out").innerHTML = ""; $(".xf-clear").hidden = false; say("Reading " + file.name + "…");
     try { R = await ExcelForensics.analyze(await file.arrayBuffer(), file.name); } catch (e) { R = null; say("The file could not be read.", true); busy = false; return; }
     busy = false; $(".xf-name").textContent = file.name;
     if (R.error) { say(R.error, true); return; }
@@ -44,13 +47,14 @@
     $(".xf-out").innerHTML = h;
   }
   app.addEventListener("click", function (e) {
-    var t = e.target; if (!R || !t.closest) return;
-    if (t.closest(".xf-pdf")) { var d = new Date(), when = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) + " " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); save(ExcelReport.build(R, when), stem() + "-forensics-report.pdf", "application/pdf"); }
+    var t = e.target; if (!R || !t.closest || t.closest(".xf-clear")) return;
+    if (t.closest(".xf-pdf")) { var d = new Date(), when = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) + " " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); save(ExcelReport.build(R, when, logo), stem() + "-forensics-report.pdf", "application/pdf"); }
     else if (t.closest(".xf-json")) { var o = {}; Object.keys(R).forEach(function (k) { if (k !== "texts") o[k] = R[k]; }); save(JSON.stringify(o, null, 2), stem() + "-forensics.json", "application/json"); }
     else if (t.dataset.view !== undefined) { var p = R.parts[+t.dataset.view], v = $(".xf-viewer"), x = pretty(R.texts[p.name]); v.hidden = false; v.querySelector("b").textContent = p.name; v.querySelector("pre").textContent = x.length > 400000 ? x.slice(0, 400000) + "\n… (the rest is in the saved file)" : x; v.scrollIntoView({ block: "nearest" }); }
     else if (t.dataset.save !== undefined) { var q = R.parts[+t.dataset.save]; save(R.texts[q.name], stem() + "__" + q.name.replace(/[\/\[\]]+/g, "_").replace(/^_/, ""), "application/xml"); }
     else if (t.closest(".xf-close")) $(".xf-viewer").hidden = true;
   });
+  $(".xf-clear").addEventListener("click", clear);
   var slot = $(".xf-slot");
   slot.querySelector("input").addEventListener("change", function () { take(this.files[0]); this.value = ""; });
   ["dragenter", "dragover"].forEach(function (n) { slot.addEventListener(n, function (e) { e.preventDefault(); slot.classList.add("is-over"); }); });

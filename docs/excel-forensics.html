@@ -393,18 +393,18 @@ window.MathJax = {
 <p>A tool for examining a data file the way a forensic reader would. Add an Excel workbook (.xlsx or .xlsm) or a CSV file. The page lists what the file says about its own history, what is hidden or left over inside it, and which numbers and formulas look unusual, and it writes the findings to a PDF report you can file.</p>
 <p>A finding is a place to look and a question to ask. Repeated values, typed-over formulas, hidden sheets, and editing leftovers all have ordinary explanations. Everything runs in your browser, so the file is never uploaded.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="excel-forensics/excel.css?v=200c3048">
+<link rel="stylesheet" href="excel-forensics/excel.css?v=f8d2de44">
 <div class="as-app sim-page" id="xf-app">
   <div class="xf-top">
     <label class="xf-slot"><input type="file" accept=".xlsx,.xlsm,.xltx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"><span class="xf-name">Choose a workbook</span><span class="xf-hint">.xlsx, .xlsm, or .csv, or drop one here</span></label>
-    <button type="button" class="xf-example">Try a simulated example</button>
+    <div class="xf-side"><button type="button" class="xf-example">Try a simulated example</button><button type="button" class="btn btn-primary xf-clear" hidden="">Clear</button></div>
   </div>
   <p class="xf-status" role="status"></p>
   <div class="xf-out"></div>
 </div>
 <script src="excel-forensics/xlsx.js?v=3d514215"></script>
-<script src="excel-forensics/report.js?v=b889183a"></script>
-<script src="excel-forensics/app.js?v=d7282ead"></script>
+<script src="excel-forensics/report.js?v=fce749ce"></script>
+<script src="excel-forensics/app.js?v=9c5a3351"></script>
 <section id="what-it-checks" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-checks">What it checks</h2>
 <p>The findings come in three levels. <em>Check first</em> marks things that most often matter. <em>Unusual</em> marks things that are often innocent. <em>For the record</em> is information with no judgment attached.</p>
