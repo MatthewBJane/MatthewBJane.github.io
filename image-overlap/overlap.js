@@ -8,7 +8,7 @@
   var MAX = 2400, MANY = 24, PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
   var $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
   var pics = [], worker = null, found = [], partial = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
-  var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0, blank = 0;
+  var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0, blank = 0, cut = "";
   var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true, tight: true, values: true };
   var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), pick = $(".io-pick"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -18,7 +18,7 @@
     var s = Math.min(1, MAX / Math.max(w, h)), c = newCanvas(w * s, h * s), g = c.getContext("2d", { willReadFrequently: true });
     g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
     g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, c.width, c.height);
-    return { c: c, w: c.width, h: c.height, name: name, shrunk: s < 1, from: Math.round(w) + " × " + Math.round(h) + " px" };
+    return { c: c, w: c.width, h: c.height, name: name, shrunk: s < 1, k: s < 1 ? w / c.width : 1, from: Math.round(w) + " × " + Math.round(h) + " px" };
   }
   function pixels(p) { return p.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, p.w, p.h); }
   function readImage(file) {
@@ -35,7 +35,7 @@
     say("Opening " + file.name + "…");
     try { lib = await import(PDFJS + "legacy/build/pdf.min.mjs"); lib.GlobalWorkerOptions.workerSrc = PDFJS + "legacy/build/pdf.worker.min.mjs"; }
     catch (e) { throw new Error("The PDF reader could not be loaded. Check your connection, or add the figures as images."); }
-    try { task = lib.getDocument({ data: await file.arrayBuffer(), cMapUrl: PDFJS + "cmaps/", cMapPacked: true, standardFontDataUrl: PDFJS + "standard_fonts/", wasmUrl: PDFJS + "wasm/", iccUrl: PDFJS + "iccs/", isEvalSupported: false }); doc = await task.promise; }
+    try { task = lib.getDocument({ data: await file.arrayBuffer(), cMapUrl: PDFJS + "cmaps/", cMapPacked: true, standardFontDataUrl: PDFJS + "standard_fonts/", wasmUrl: PDFJS + "wasm/", iccUrl: PDFJS + "iccs/", isEvalSupported: false, verbosity: 0 }); doc = await task.promise; }
     catch (e) { throw new Error(e && e.name === "PasswordException" ? "That PDF is locked with a password." : "That PDF could not be read. Try adding its figures as images."); }
     for (i = 1; i <= Math.min(doc.numPages, 80) && out.length < MANY; i++) {
       say("Looking for figures on page " + i + " of " + doc.numPages + "…");
@@ -52,6 +52,8 @@
       var p = toPic(part, part.width, part.height, "page " + i); p.page = { top: b[1] / c.height, left: b[0] / c.height, scale: part.height / p.h / c.height };
       out.push(p); page.cleanup();
     }
+    // say so when part of a long paper was not read
+    if (i <= doc.numPages) out.cut = out.length >= MANY ? "Only the first " + MANY + " pages with figures in " + file.name + " were kept. Pages after page " + (i - 1) + " were not read." : "Only the first 80 pages of " + file.name + " were read.";
     await task.destroy();
     if (!out.length) throw new Error("No photos, blots, or other solid panels were found in " + file.name + ". You can add its figures as images instead.");
     return out;
@@ -60,11 +62,13 @@
     files = Array.prototype.filter.call(files || [], function (f) { return /^image\/|pdf$/.test(f.type) || /\.(png|jpe?g|webp|gif|bmp|tiff?|pdf)$/i.test(f.name); });
     if (!files.length || loading) return;
     halt(); loading = 1; clearResults(); app.classList.add("is-busy"); if (demo) { pics = []; boxes = []; demo = false; }
-    var err = "";
+    var err = "", over = 0; cut = "";
     for (var i = 0; i < files.length; i++) {
-      try { var got = await (/pdf$/i.test(files[i].type) || /\.pdf$/i.test(files[i].name) ? readPdf(files[i]) : readImage(files[i])); got.forEach(function (q) { q.file = files[i]; }); pics = pics.concat(got).slice(0, MANY); }
+      if (pics.length >= MANY) { over += files.length - i; break; }           // full: don't read what can't be kept
+      try { var got = await (/pdf$/i.test(files[i].type) || /\.pdf$/i.test(files[i].name) ? readPdf(files[i]) : readImage(files[i])); got.forEach(function (q) { q.file = files[i]; }); if (got.cut) cut = got.cut; over += Math.max(0, pics.length + got.length - MANY); pics = pics.concat(got).slice(0, MANY); }
       catch (e) { err = e.message; }
     }
+    if (over) cut = "The app takes " + MANY + " images at a time, so " + (over > 1 ? over + " were" : "one was") + " left out." + (cut ? " " + cut : "");
     loading = 0; app.classList.remove("is-busy"); thumbs();
     if (err) say(err, true); else begin();
   }
@@ -77,9 +81,11 @@
       n.textContent = p.name; b.title = p.name + ", " + p.w + " × " + p.h + " px" + (p.shrunk ? " (reduced from " + p.from + ")" : ""); x.setAttribute("aria-label", "Remove " + p.name);
       b.appendChild(t); b.appendChild(n); d.appendChild(b); d.appendChild(x); box.appendChild(d);
       b.addEventListener("click", function () { look = i; if (tab === "levels") { thumbs(); begin(); } else if (scope === "boxes") { thumbs(); drawPick(); } });
-      x.addEventListener("click", function () { if (loading) return; pics.splice(i, 1); boxes = boxes.filter(function (q) { return q.pic !== i; }); boxes.forEach(function (q) { if (q.pic > i) q.pic--; }); look = Math.min(look, Math.max(0, pics.length - 1)); thumbs(); begin(); });
+      x.addEventListener("click", function () { if (loading) return; cut = ""; pics.splice(i, 1); boxes = boxes.filter(function (q) { return q.pic !== i; }); boxes.forEach(function (q) { if (q.pic > i) q.pic--; }); look = Math.min(look, Math.max(0, pics.length - 1)); thumbs(); begin(); });
     });
     $(".io-name").textContent = pics.length ? "Add more images or a PDF" : "Choose images or a PDF";
+    var note = $(".io-cut"); if (!note) { note = document.createElement("p"); note.className = "io-hint io-cut"; note.setAttribute("role", "status"); box.parentNode.insertBefore(note, box.nextSibling); }
+    note.textContent = cut; note.hidden = !cut;
     $(".io-all").hidden = pics.length < 2;
   }
 
@@ -159,7 +165,7 @@
     }, "image/png"); });
   }
   function example(n) {
-    var g, c, a; if (loading) return;
+    var g, c, a; if (loading) return; cut = "";
     if (n === 8) {
       halt(); boxes = []; look = 0; demo = true; c = cells(480, 320, 5);
       return noted(c, "parameters", "stained cells under a microscope, fluorescence\nNegative prompt: text, blur\nSteps: 28, Sampler: DPM++ 2M, CFG scale: 6.5, Seed: 20261229, Size: 480x320, Model: example").then(function (f) { var q = toPic(c, 480, 320, "Simulated generated image"); q.file = f; pics = [q]; setTab("source"); setScope("all"); thumbs(); begin(); });
@@ -261,75 +267,90 @@
     found = extra ? all : odd;
     var more = $(".io-more"); more.hidden = !rest; more.textContent = extra ? "Hide likely harmless matches" : "Show " + rest + " likely harmless " + (rest > 1 ? "matches" : "match");
     if (!found.length) { stop(); scene = null; app.classList.remove("has-match"); }
-    if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + (tab === "blots" ? " like channels of one microscope field." : " like text, plots, or color channels of the same image."));
+    if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + (tab === "blots" ? " like channels of one microscope field." : " like text, plots, magnified insets, or color channels of the same image."));
     // fine grain and exact values don't survive resampling, so say when an image was reduced on the way in
-    var small = (tab === "blots" || tab === "splices") && pics.some(function (p) { return p.shrunk; }) ? " Images larger than " + MAX + " pixels on a side were reduced before the search, which softens fine grain and faint lines. Cropping to the panel of interest keeps the original pixels." : "";
-    if (!found.length) return say((tab === "splices" ? "No seams, faint breaks, or filled areas found." : tab === "blots" ? "No " + (pics.length > 1 ? "shared backgrounds" : "repeated background") + ", repeated bands, painted, low-grain, or blacked-out areas, or seams found." + (blank ? " " + (blank === pics.length ? (blank > 1 ? "These images have" : "This image has") : blank + (blank > 1 ? " images have" : " image has")) + " too little background detail to compare." : "") : scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.") + small);
+    var small = (tab === "blots" || tab === "splices") && pics.some(function (p) { return p.shrunk; }) ? " Images larger than " + MAX.toLocaleString("en-US") + " pixels on a side were reduced before the search, which softens fine grain and faint lines. Cropping to the panel of interest keeps the original pixels." : "";
+    if (!found.length) return say((tab === "splices" ? "No seams, faint breaks, or filled areas found." : tab === "blots" ? "No " + (pics.length > 1 ? "shared backgrounds" : "repeated background") + ", repeated bands, painted, low-grain, or blacked-out areas, seams, or faint breaks found." + (blank ? " " + (blank === pics.length ? (blank > 1 ? "These images have" : "This image has") : blank + (blank > 1 ? " images have" : " image has")) + " too little background detail to compare." : "") : scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.") + small);
     say(""); app.classList.add("has-match"); show(0);
     if (scope === "boxes" || matchMedia("(max-width: 860px)").matches) $(".io-result").scrollIntoView({ behavior: still ? "auto" : "smooth" });
   }
 
   /* ---------- results ---------- */
   function sentence(m) { return line(m) + (WHY[m.kind] ? " " + WHY[m.kind] : ""); }
-  function line(m) {
-    var h = m.how, p = [];
+  // Lengths are shown in pixels of the file as it was added. A picture that was reduced on the way in has k > 1.
+  function px(v, p) { return Math.round(v * (p.k || 1)); }
+  // What has to be done to the magenta piece to lay it on the cyan one, which is what the animation shows.
+  // m.T takes the cyan piece to the magenta one in canvas pixels, so it is rescaled to the original files and inverted.
+  function back(m) {
+    if (m.back) return m.back;
+    var T = m.T, ka = pics[m.a].k || 1, kb = pics[m.b].k || 1, h = engine.describe(engine.invert([T[0] * kb / ka, T[1] * kb / ka, T[2] * kb, T[3] * kb / ka, T[4] * kb / ka, T[5] * kb]));
+    h.long = h.scale * Math.sqrt(h.stretch); h.short = h.scale / Math.sqrt(h.stretch);      // the larger and the smaller of the two size factors
+    return (m.back = h);
+  }
+  function moves(m) {
+    var h = back(m), p = [], even = h.stretch < 1.02;
     if (h.flip) p.push("flipped " + (h.flip === "horizontal" ? "left to right" : "top to bottom"));
     if (Math.abs(h.angle) >= 0.5) p.push("rotated " + Math.abs(h.angle).toFixed(Math.abs(h.angle % 1) < 0.15 || Math.abs(h.angle % 1) > 0.85 ? 0 : 1) + "°" + (Math.abs(h.angle) > 179.5 ? "" : h.angle > 0 ? " clockwise" : " counterclockwise"));
-    if (h.stretch >= 1.02) p.push("stretched " + h.stretch.toFixed(2) + "× in one direction");
-    if (Math.abs(h.scale - 1) >= 0.02) p.push("resized to " + Math.round(h.scale * 100) + "%");
-    var t = p.length > 1 ? p.slice(0, -1).join(", ") + (p.length > 2 ? "," : "") + " and " + p[p.length - 1] : p[0];
+    if (even) { if (Math.abs(h.scale - 1) >= 0.02) p.push("resized to " + Math.round(h.scale * 100) + "%"); }
+    else if (Math.abs(h.short - 1) < 0.02) p.push("stretched " + h.stretch.toFixed(2) + "× in one direction");
+    else if (Math.abs(h.long - 1) < 0.02) p.push("squeezed to " + Math.round(h.short * 100) + "% in one direction");
+    else p.push("resized to " + Math.round(h.short * 100) + "%", "stretched " + h.stretch.toFixed(2) + "× in one direction");
+    return p.length > 1 ? p.slice(0, -1).join(", ") + (p.length > 2 ? "," : "") + " and " + p[p.length - 1] : p[0] || "";
+  }
+  function line(m) {
+    var t = moves(m);
     var where = m.a === m.b ? (pics.length > 1 ? " Both are in " + pics[m.a].name + "." : "") : " Cyan is in " + pics[m.a].name + " and magenta is in " + pics[m.b].name + ".";
-    return "The magenta piece matches the cyan piece" + (t ? " after being " + t + "." : " with no flip, rotation, or stretch.") + where;
+    return (t ? "The magenta piece, " + t + ", matches the cyan piece." : "The magenta piece matches the cyan piece as it is, with no flip, rotation, resizing, or stretch.") + where;
   }
   // how far the second copy lies from the first, in words
   function shift(m) {
-    var x = Math.round(m.T[2]), y = Math.round(m.T[5]), p = [];
+    var x = px(m.T[2], pics[m.a]), y = px(m.T[5], pics[m.a]), p = [];
     if (x) p.push(Math.abs(x) + " px " + (x > 0 ? "right" : "left")); if (y) p.push(Math.abs(y) + " px " + (y > 0 ? "down" : "up"));
     return p.join(", ") || "None";
   }
   function names(l) { l = l.map(function (k) { return pics[k].name; }); return l.length > 2 ? l.slice(0, -1).join(", ") + ", and " + l[l.length - 1] : l.join(" and "); }
   function shared(m) {
-    var h = m.how, k = m.group.length, s = m.a === m.b ? "The outlined background appears twice in " + (pics.length > 1 ? pics[m.a].name : "this image") + (h.flip ? "." : ". The second copy lies " + shift(m).replace(", ", " and ") + " from the first.") : "The background inside the outlines is the same in " + pics[m.a].name + " (cyan) and " + pics[m.b].name + " (magenta)" + (h.flip ? ", flipped " + (h.flip === "horizontal" ? "left to right" : "top to bottom") : Math.abs(h.angle) > 179 ? ", turned upside down" : "") + ".";
+    var t = moves(m), k = m.group.length, s = m.a === m.b ? "The grain of the outlined background appears twice in " + (pics.length > 1 ? pics[m.a].name : "this image") + (back(m).flip ? ", the second time " + t + "." : ". The second copy lies " + shift(m).replace(", ", " and ") + " from the first.") : "The grain of the background inside the outlines matches in " + pics[m.a].name + " (cyan) and " + pics[m.b].name + " (magenta)" + (t ? ", once the magenta one is " + t : "") + ".";
     s += " That is " + Math.round(100 * m.share) + "% of the background that could be compared. The rest differs or is too smooth to tell.";
-    return s + (k > 2 ? " These " + k + " images are linked by one background: " + names(m.group) + "." : "");
+    return s + (k > 2 ? " These " + k + " images are linked by matching backgrounds: " + names(m.group) + "." : "");
   }
   function show(i) {
     cur = i;
-    var m = found[i], what = type(m), seam = what === "seam", tiles, text, b = m.box, h = m.how;
+    var m = found[i], what = type(m), seam = what === "seam", tiles, text, b = m.box, P = pics[m.pic === undefined ? m.a : m.pic], h = seam || what === "paint" ? null : back(m), span = b ? px(b[2] - b[0], P) + " × " + px(b[3] - b[1], P) + " px" : "";
     app.dataset.show = what;
     if (what === "paint" && m.dark) {
-      tiles = [["Blacked-out area", (100 * m.share).toFixed(m.share < 0.1 ? 1 : 0) + "% of image"], ["Spans", Math.round(b[2] - b[0]) + " × " + Math.round(b[3] - b[1]) + " px"], ["Value inside", "0 (pure black)"], ["Background beside it", "about " + (m.level < 3 ? m.level.toFixed(1) : Math.round(m.level)) + " of 255"]];
+      tiles = [["Blacked-out area", (100 * m.share).toFixed(m.share < 0.1 ? 1 : 0) + "% of image"], ["Spans", span], ["Value inside", "0 (pure black)"], ["Background beside it", "about " + (m.level < 3 ? m.level.toFixed(1) : Math.round(m.level)) + " of 255"]];
       text = "The cyan area" + (pics.length > 1 ? " of " + pics[m.pic].name : "") + " is pure black, and it ends at a sharp edge. The background on the other side of that edge is dim but not black" + (m.low ? ", by only a level or two, so this is a weak result" : "") + ". A shape drawn around the cells, with everything outside it filled in black, looks like this. So does a picture that was cut out along a shape, or software that sets everything below a threshold to black, so check how the image was prepared.";
     } else if (what === "paint" && m.soft) {
-      tiles = [["Low-grain area", (100 * m.share).toFixed(m.share < 0.1 ? 1 : 0) + "% of image"], ["Spans", Math.round(b[2] - b[0]) + " × " + Math.round(b[3] - b[1]) + " px"], ["Grain inside", (m.inside / m.beside < 0.01 ? "under 1" : Math.round(100 * m.inside / m.beside)) + "% of the film beside it"], ["Gray level", "about " + m.tones[0]]];
+      tiles = [["Low-grain area", (100 * m.share).toFixed(m.share < 0.1 ? 1 : 0) + "% of image"], ["Spans", span], ["Grain inside", (m.inside / m.beside < 0.01 ? "under 1" : Math.round(100 * m.inside / m.beside)) + "% of the film beside it"], ["Gray level", "about " + m.tones[0]]];
       text = "The cyan area" + (pics.length > 1 ? " of " + pics[m.pic].name : "") + " has much less grain than the film around it, and the grain comes back within a few pixels of its edge. The area is not one exact value, so this is a more cautious result than a painted area. A brush, a smoothing tool, or a patch of flat color that was compressed afterward can leave this. So can blur, heavy compression, and software that removes noise, so compare the area with the rest of the image.";
     } else if (what === "paint") {
-      tiles = [["Painted area", (100 * m.share).toFixed(m.share < 0.1 ? 1 : 0) + "% of image"], ["Spans", Math.round(b[2] - b[0]) + " × " + Math.round(b[3] - b[1]) + " px"], [m.tones.length > 1 ? "Exact values" : "Exact value", m.tones.slice(0, 3).join(", ")], ["Grain inside", "None"], ["Grain beside it", m.sd ? "± " + m.sd.toFixed(1) + " levels" : "Little left"]];
-      text = "Every pixel in the cyan area" + (pics.length > 1 ? " of " + pics[m.pic].name : "") + " has exactly the same gray value" + (m.tones.length > 1 ? " as its neighbors (" + m.tones.slice(0, 3).join(", ") + ")" : ", " + m.tones[0]) + ". Film and membranes always have some grain, so this looks like a box or brush of solid color. Software that subtracts the background or clips the contrast can leave the same thing.";
+      tiles = [["Painted area", (100 * m.share).toFixed(m.share < 0.1 ? 1 : 0) + "% of image"], ["Spans", span], [m.tones.length > 1 ? "Exact values" : "Exact value", m.tones.slice(0, 3).join(", ")], ["Grain inside", "None"], ["Grain beside it", m.sd ? "± " + m.sd.toFixed(1) + " levels" : "Little left"]];
+      text = (m.tones.length > 1 ? "Each cyan area" + (pics.length > 1 ? " of " + pics[m.pic].name : "") + " holds one exact value in every pixel (gray levels " + m.tones.slice(0, 3).join(", ") + (m.tones.length > 3 ? ", and others" : "") + ")" : "Every pixel in the cyan area" + (pics.length > 1 ? " of " + pics[m.pic].name : "") + " has exactly the same value, gray level " + m.tones[0]) + ". Film and membranes have some grain, so an area with none can be a box or brush stroke of solid color. Software that subtracts the background or clips the contrast leaves the same thing, and so does a drawn shape.";
     } else if (seam) {
-      tiles = [["Seam", m.turned ? "Horizontal" : "Vertical"], ["Position", (m.turned ? "y = " : "x = ") + Math.round(m.at) + " px"], ["Length", Math.round(m.to - m.from) + " px"], ["Share of panel", Math.round(100 * Math.min(1, m.full)) + "%"]];
+      tiles = [["Seam", m.turned ? "Horizontal" : "Vertical"], ["Position", (m.turned ? "y = " : "x = ") + px(m.at, P) + " px"], ["Length", px(m.to - m.from, P) + " px"], ["Share of panel", Math.round(100 * Math.min(1, m.full)) + "%"]];
       text = "The arrow follows a straight " + (m.turned ? "horizontal" : "vertical") + " line where the pixels on either side don't continue into each other" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ".";
       if (m.faint) {
         var side = m.step ? (m.turned ? (m.step > 0 ? "Below" : "Above") : (m.step > 0 ? "Right" : "Left")) : "";
-        tiles = [["Faint break", m.turned ? "Horizontal" : "Vertical"], ["Position", (m.turned ? "y = " : "x = ") + Math.round(m.at) + " px"], ["Length", Math.round(m.to - m.from) + " px"], ["Step", "about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + (m.dark ? " levels" : " gray levels")]].concat(side ? [["Lighter side", side]] : []);
+        tiles = [["Faint break", m.turned ? "Horizontal" : "Vertical"], ["Position", (m.turned ? "y = " : "x = ") + px(m.at, P) + " px"], ["Length", px(m.to - m.from, P) + " px"], ["Step", "about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + (m.dark ? " levels" : " gray levels")]].concat(side ? [["Lighter side", side]] : []);
         text = "The arrow follows a faint straight " + (m.turned ? "horizontal" : "vertical") + " line where the background shifts by about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + " gray levels" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ". It shows only with the contrast raised. The edge of a pasted or painted patch looks like this, and so does a membrane that was cut.";
         if (m.dark) text = "The arrow follows a straight " + (m.turned ? "horizontal" : "vertical") + " line in a nearly black field where the brightest color channel shifts by about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + " levels" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ". It shows only when the white point is lowered a long way. The edge of a pasted patch looks like this, and so does the edge of a tile in a stitched image.";
       }
     } else if (what === "band") {
-      tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Outline that matches", Math.round(100 * m.outline) + "%"], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Resized", Math.abs(h.scale - 1) < 0.03 ? "No" : Math.round(h.scale * 100) + "%"]];
-      text = line(m).replace("The magenta piece matches the cyan piece", m.part ? "Most of the magenta band matches the cyan band" : "The magenta band matches the cyan band") + (m.part ? " Part of it differs, so one of them may have been edited." : "") + (m.own ? " For comparison, " + Math.round(100 * m.own) + "% of the outline matches when a band is laid over its own mirror image." : "") + (m.count > 2 ? " " + m.count + " bands are linked as copies of one another." : "");
+      tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Outline that matches", Math.round(100 * m.outline) + "%"], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Resized", Math.abs(h.scale - 1) < 0.02 ? "No" : Math.round(h.scale * 100) + "%"]];
+      text = line(m).replace("The magenta piece matches the cyan piece", m.part ? "Most of the magenta band matches the cyan band" : "The magenta band matches the cyan band").replace("The magenta piece, ", m.part ? "Most of the magenta band, " : "The magenta band, ").replace(", matches the cyan piece.", ", matches the cyan band.") + (m.part ? " Part of it differs, so compare the two closely." : "") + (m.own ? " For comparison, at most " + Math.round(100 * m.own) + "% of the outline matches when one of these bands is laid over itself mirrored or turned upside down." : "") + (m.count > 2 ? " " + m.count + " bands match one another in this way." : "");
     } else if (what === "background") {
       tiles = [["Correlation", m.r.toFixed(2).replace(/^0/, "")], ["Background shared", Math.round(100 * m.share) + "%"], ["Above chance", m.z.toFixed(0) + " SD"]].concat(m.a === m.b && !h.flip ? [["Offset", shift(m)]] : [["Flipped", h.flip ? "Yes" : "No"], ["Resized", Math.abs(h.scale - 1) < 0.02 ? "No" : Math.round(h.scale * 100) + "%"]]);
       text = shared(m) + (WHY[m.kind] ? " " + WHY[m.kind] : "");
     } else {
-      tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Size of match", Math.round(b[2] - b[0]) + " × " + Math.round(b[3] - b[1])], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Stretched", h.stretch < 1.02 ? "No" : h.stretch.toFixed(2) + "×"]];
+      tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Size of match", span], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Stretched", h.stretch < 1.02 ? "No" : h.stretch.toFixed(2) + "×"]];
       text = sentence(m);
     }
     $(".as-stats").innerHTML = tiles.map(function (t, k) { return '<div class="as-stat"><div class="as-key">' + t[0] + '</div><div class="as-stat-val' + (k ? "" : " as-lead") + '">' + t[1] + "</div></div>"; }).join("");
     $(".io-say").textContent = text; canvas.setAttribute("aria-label", "Animation. " + text);
     $(".io-list").hidden = found.length < 2;
     var count = {};
-    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), n = y === "seam" && f.faint ? "break" : y, c = count[n] = (count[n] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? (f.faint ? "Break " : "Seam ") + c : y === "paint" ? (f.dark ? "Blacked out " : f.soft ? "Low grain " : "Painted ") + (pics.length > 1 ? f.pic + 1 : c) : y === "band" ? "Band " + c : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
+    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), n = y === "seam" && f.faint ? "break" : y, c = count[n] = (count[n] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? (f.faint ? "Break " : "Seam ") + c : y === "paint" ? (f.dark ? "Blacked out" : f.soft ? "Low grain" : "Painted") + (pics.length > 1 ? " (image " + (f.pic + 1) + ")" : "") : y === "band" ? "Band " + c : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
     $(".io-whole").hidden = seam || what === "paint" || what === "band" || m.a === m.b;
     build();
   }
@@ -350,7 +371,7 @@
   }
   function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : tab === "blots" ? "background" : "copy"; }
   /* ---------- AI detection: what the file itself says about where it came from ---------- */
-  var HEAD = { ai: "Labeled as AI-generated", edit: "Labeled as edited with AI", maker: "Names an AI tool, with no explicit AI label", cred: "Has Content Credentials, with no AI label", camera: "No AI label. Camera details present", none: "No AI label or provenance data found" };
+  var HEAD = { ai: "Labeled as AI-generated", edit: "Labeled as edited with AI", maker: "Matches the name of an AI tool, with no explicit AI label", cred: "Has Content Credentials, with no AI label", camera: "No AI label. Camera details present", none: "No AI label or provenance data found" };
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
   async function sourceTab() {
     var box = $(".io-prov"), files = [], seen = [], mine = pics.slice(); say("Reading the files…"); box.innerHTML = "";
@@ -368,7 +389,7 @@
         if (R.fields.length) html += "<details><summary>All " + R.fields.length + " metadata fields read</summary><table>" + R.fields.map(function (f) { return "<tr><td>" + esc(f[0]) + "</td><td>" + esc(f[1]) + "</td></tr>"; }).join("") + "</table></details>";
         html += '<p class="io-limit">' + ((R.verdict === "ai" || R.verdict === "edit") && !R.c2pa ? "A label is a claim made by whoever wrote the file. Plain metadata like this is easy to add, change, or remove."
           : R.verdict === "ai" || R.verdict === "edit" ? "A label is a claim made by whoever wrote the file. This page reads Content Credentials but doesn't check their signature. To check it, open the file at <a href=\"https://contentcredentials.org/verify\">contentcredentials.org/verify</a>."
-          : R.verdict === "maker" && !R.c2pa ? "A program's name shows what saved the file, and not how the picture was made."
+          : R.verdict === "maker" && !R.c2pa ? "A program's name shows what saved the file, and not how the picture was made. Some of these names are also ordinary words."
           : R.verdict === "cred" || R.verdict === "maker" ? "This page reads Content Credentials but doesn't check their signature. To check it, open the file at <a href=\"https://contentcredentials.org/verify\">contentcredentials.org/verify</a>."
           : "This doesn't show that the image is real. Screenshots, messaging apps, most websites, and re-saving all strip these labels, and many generators never write them. Invisible watermarks can't be read here." + (/^Image \d+$/.test(p.name) ? " A pasted image never carries its metadata, so add the original file instead." : "")) + "</p>";
       }
@@ -523,6 +544,9 @@
     S.all = [0, 0, A.w, A.h];
     var ar = A.w / A.h;
     if (ar < 1) S.all = grow(S.all, (A.h - A.w) / 2, 0); else if (ar > 2.4) S.all = grow(S.all, 0, (A.w / 2.4 - A.h) / 2);
+    // the cyan marks sit just past both ends of the line: leave room for them when the line runs to the edge of the image
+    var room = 1.8 * (S.all[2] - S.all[0]) / 60;
+    if (m.turned ? m.from - S.all[0] < room || S.all[2] - m.to < room : m.from - S.all[1] < room || S.all[3] - m.to < room) S.all = m.turned ? grow(S.all, room, 0) : grow(S.all, 0, room);
     S.ar = ar = (S.all[2] - S.all[0]) / (S.all[3] - S.all[1]);
     var along = Math.max(60, len * 1.35), w = m.turned ? along : along * ar, h = m.turned ? along / ar : along, cx = m.turned ? mid : m.at, cy = m.turned ? m.at : mid;
     if (w > S.all[2] - S.all[0]) { w = S.all[2] - S.all[0]; h = S.all[3] - S.all[1]; }
@@ -667,7 +691,7 @@
     });
     return out;
   }
-  function fileName() { return "image-" + (scene.enh ? "enhanced" : scene.seam ? "seam" : scene.paint ? (scene.paint.dark ? "blacked-out-area" : scene.paint.soft ? "low-grain-area" : "painted-area") : (tab === "blots" ? (scene.m.kind === "band" ? "band-" : "background-") : "overlap-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : ""); }
+  function fileName() { return "image-" + (scene.enh ? "enhanced" : scene.seam ? (scene.seam.faint ? "faint-break" : "seam") : scene.paint ? (scene.paint.dark ? "blacked-out-area" : scene.paint.soft ? "low-grain-area" : "painted-area") : (tab === "blots" ? (scene.m.kind === "band" ? "band-" : "background-") : "duplicate-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : ""); }
   function saveGif() {
     var b = $(".io-gif"), W = scene.enh ? 640 : 540, H = Math.round(W / scene.ar), c = newCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true }), list = frames(), i = 0, me = scene, was = playing;
     function grab(t) { draw(g, W, H, t); return g.getImageData(0, 0, W, H).data; }
@@ -859,7 +883,8 @@
     S.steps = [[1200, o, o]].concat(a ? [[1300, o, z], [500, z, z]] : [], [[2600, z, g]], last ? [[500, g, g], [900, g, f]] : [], [[2800, end, end], [1300, end, o]]);
     S.rest = S.steps.slice(0, -1).reduce(function (s, q) { return s + q[0]; }, 0) - 100;
     app.classList.remove("has-levels"); app.classList.add("has-match"); app.dataset.show = "enhance";
-    var t = "The animation goes from the original image to a black point of " + lev.lo + ", a white point of " + lev.hi + (lev.gamma.toFixed(2) !== "1.00" ? ", and a gamma of " + lev.gamma.toFixed(2) : "") + (a ? ", zoomed in on the area you picked." : ".");
+    var gam = lev.gamma.toFixed(2) !== "1.00", ends = [{ gray: "", color: "in false color", contours: "as contour lines", edges: "as edges", noise: "on the Noise view, which doesn't use the two points" }[lev.view], lev.equal && lev.view !== "noise" ? "equalized" : "", lev.neg ? "inverted" : ""].filter(Boolean);
+    var t = "The animation goes from the original image to a black point of " + lev.lo + (gam ? ", a white point of " + lev.hi + ", and a gamma of " + lev.gamma.toFixed(2) : " and a white point of " + lev.hi) + (a ? ", zoomed in on the area you picked." : ".") + (ends.length ? " It ends " + ends.join(", ") + "." : "");
     $(".io-say").textContent = t; canvas.setAttribute("aria-label", "Animation. " + t);
     start(S);
   }
@@ -906,12 +931,12 @@
   document.addEventListener("paste", function (e) { if (e.clipboardData && e.clipboardData.files.length) take(Array.prototype.slice.call(e.clipboardData.files)); });
   app.querySelectorAll("[data-ex]").forEach(function (b) { b.addEventListener("click", function () { example(+b.dataset.ex); }); });
   $(".io-more").addEventListener("click", function () { extra = !extra; finish(all); });
-  $(".io-all").addEventListener("click", function () { if (loading) return; pics = []; boxes = []; look = 0; thumbs(); begin(); });
+  $(".io-all").addEventListener("click", function () { if (loading) return; cut = ""; pics = []; boxes = []; look = 0; thumbs(); begin(); });
   $(".io-go").addEventListener("click", search);
   $(".io-unbox").addEventListener("click", function () { boxes = []; begin(); });
-  $(".io-stop").addEventListener("click", function () { var p = partial; halt(); drawPick(); if (p.length) finish(p); else say("Stopped. No matches yet."); });
+  $(".io-stop").addEventListener("click", function () { var p = partial; halt(); drawPick(); if (p.length) finish(p); else say("Stopped. Nothing was found yet."); });
   $(".io-play").addEventListener("click", function () { if (playing) stop(); else play(); });
-  $(".io-time").addEventListener("input", function () { if (!scene) return; var v = +this.value; stop(); clock = v / 1000 * scene.total * 0.9999; draw(ctx, canvas.width, canvas.height, clock); });
+  $(".io-time").addEventListener("input", function () { if (!scene) return; var v = +this.value; clock = v / 1000 * scene.total * 0.9999; stop(); draw(ctx, canvas.width, canvas.height, clock); });      // the time first: stop() puts the slider where the clock is
   $(".io-gif").addEventListener("click", saveGif);
   $(".io-shot").addEventListener("click", saveFrame);
   app.addEventListener("change", function (e) {

@@ -8,6 +8,7 @@
 .io-hint { display: block; font-size: 0.78rem; color: var(--mbj-muted); }
 .io-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.5rem; max-height: 330px; overflow-y: auto; }
 .io-pics:not(:empty) { margin-bottom: 0.75rem; }
+.io-cut { margin: 0 0 0.75rem; color: var(--mbj-text); }
 .io-thumb { position: relative; border: 1px solid var(--mbj-line); }
 .io-thumb.is-on { border-color: var(--mbj-accent); box-shadow: inset 0 0 0 1px var(--mbj-accent); }
 .io-open { display: block; width: 100%; height: 100%; padding: 0.4rem; border: 0; background: transparent; cursor: pointer; }
@@ -99,3 +100,8 @@
 .io-card td { vertical-align: top; padding: 0.3rem 0.5rem 0.3rem 0; border-top: 1px solid var(--mbj-line); overflow-wrap: anywhere; }
 .io-card td:first-child { font-family: var(--mbj-mono); font-size: 0.72rem; color: var(--mbj-muted); width: 32%; }
 .io-card .io-limit { font-size: 0.86rem; color: var(--mbj-muted); margin: 0.6rem 0 0; }
+
+/* long field names in the text (compositeWithTrainedAlgorithmicMedia) must wrap on a phone, or the page scrolls sideways */
+#quarto-document-content p code, #quarto-document-content li code { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* the site's buttons mark keyboard focus with the same change of shade as hover; here they get the ring the other controls have */
+#io-app .btn:focus-visible { outline: 2px solid var(--mbj-accent); outline-offset: 2px; }

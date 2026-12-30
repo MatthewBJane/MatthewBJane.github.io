@@ -14,8 +14,8 @@ resources:
 A set of tools for checking the images in a scientific paper. Add one or more images, or the PDF of a paper, and pick a tab.
 
 - *Duplicates* finds a piece that appears twice, in one image or across several, even when the copy was flipped, rotated, resized, or stretched.
-- *Western blots* looks for backgrounds shared between blots, repeated bands, areas painted over with solid gray, and faint breaks in the background.
-- *Discontinuities* finds straight seams and edges where two pieces were joined or a patch was pasted in, and areas that were filled with flat gray or blacked out. It works on any kind of image.
+- *Western blots* looks for backgrounds shared between blots, repeated bands, areas of solid gray or with very little grain, and faint breaks in the background.
+- *Discontinuities* looks for straight seams and edges of the kind left where two pieces are joined or a patch is pasted in, and for areas of flat gray or pure black that end at a sharp edge. It works on any kind of image.
 - *Enhance* lets you move the black point, white point, and gamma yourself, to see what the other tabs see.
 - *AI detection* reads the labels that image generators and editors leave in a file.
 
@@ -175,15 +175,15 @@ Each finding is shown as an animation that you can pause, save as a PNG, or down
 
 ## Choosing where to look
 
-- *Everywhere* compares every image with itself and with every other image. For a PDF, it finds the figures on each page and compares all of them, which can take a few minutes for a long paper. You can stop early and see what was found.
+- *Everywhere* compares every image with itself and with every other image. For a PDF, it finds the figures on each page and compares all of them, which can take a few minutes for a long paper. You can stop early and see what was found. The app takes up to 24 images at a time. In a PDF it reads the first 80 pages and keeps the first 24 that hold a figure, and it says so when something was left out.
 - *Boxed areas* looks only for the pieces you draw a box around, or checks only the panels you box for seams. It can find a piece that the automatic search missed. Pick a tight box around something distinctive.
 
 ## Duplicates
 
-Each animation starts with the image as it is. Then the matching pieces are outlined, one in cyan and one in magenta, and the magenta piece moves onto the cyan one. To save a single moment, pause the animation or drag its slider, then press *Download PNG*.
+Each animation starts with the image as it is. Then the matching pieces are outlined, one in cyan and one in magenta, and the magenta piece moves onto the cyan one. The sentence under the animation says what is done to the magenta piece on the way: flipped, rotated clockwise or counterclockwise, resized, or stretched. It doesn't say which piece came first. To save a single moment, pause the animation or drag its slider, then press *Download PNG*.
 
 - *Subtract* turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.
-- *The outlines* follow the part that is the same in both places, which doesn't have to be a rectangle. Areas too smooth to compare are included when they lie inside it.
+- *The outlines* follow the part that is the same in both places, which doesn't have to be a rectangle. Areas too smooth to compare are included when they lie inside it or along its edge, so *Size of match* can run a few pixels past the true edge of a copy.
 - *Overlay* puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.
 - *Color* codes the two pieces so that agreement and disagreement look different. Where both are dark it turns red, and where both are light it turns cyan. Anything dark in only one piece turns white (cyan piece) or black (magenta piece). Inside the matching area, a copy is red and cyan with no black or white rims around its features.
 - *Correlation* is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.
@@ -202,13 +202,13 @@ Two blots can have different bands and still share the same background. This is 
 - *The outlines* mark the part of the background that is the same in both images. The two can share only part of a background, so the areas outside the outlines matter too.
 - *Tighten black and white points* makes that adjustment in the animation, separately for each image. Only the display changes. With it off, *Match brightness and contrast* still brings the two images to about the same darkness for the overlay. Turn both off to compare the original grays.
 - *Subtract*, *Overlay*, and *Color* work as they do for duplicates. Where the background is shared, the grain cancels to flat gray or stays still. Everywhere else it stays grainy or flickers.
-- *Background shared* is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out.
-- *Above chance* compares the best alignment with all the other ways to place one image over the other. The app needs at least 7.5 standard deviations to report a match, and more for flipped or resized images.
+- *Background shared* is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out. The matching area is found on a coarse grid, so the outline of a small patch runs a few pixels past its true edge, and the percentage is a little high for it.
+- *Above chance* compares the best alignment with all the other ways to place one image over the other. Between two images, the app needs at least 7.5 standard deviations to report a match, and at least 9 for flipped or resized images. Within one image it needs 8.5, except for the small copied patches described below.
 - *Offset* is shown when a patch of background appears twice in one image. It is how far the second copy lies from the first.
 
-A patch of background can also be copied within one image, for example to cover a band. The app reports a patch like this only when its grain matches almost exactly and the match disappears a few pixels away, because compression produces weaker repeats on its own.
+A patch of background can also be copied within one image, for example to cover a band. A small patch barely moves the score for the whole image, so the app also looks at the six best alignments that reach 4 standard deviations. It reports a patch like this only when its grain matches almost exactly, one solid piece of it is at least about 40 pixels across, and the match disappears a few pixels away. Compression produces weaker repeats on its own, and a few scattered specks of grain always agree by chance.
 
-When several images share a background, the app links them into one group and shows just enough pairs to connect them. For images of different sizes, it compares the blot areas first, without the white margins, and then the whole pictures. It checks flipped, upside-down, and resized backgrounds, but not other rotations, and it skips the flipped ones when there are more than 12 images.
+When several images share a background, the app links them into one group and shows just enough pairs to connect them. For images of different sizes, it compares the blot areas first, without the white margins, and then the whole pictures. It checks flipped, upside-down, and resized backgrounds, but not other rotations, and it skips the flipped and upside-down ones when there are more than 12 images. The backgrounds are compared on copies of at most 1,000 pixels on a side. Two figures with the same layout have panel edges in the same places. When only a thin rim along those edges agrees, and little of the background inside, the app doesn't report it.
 
 The comparison depends on faint grain, so use the original files. Heavy JPEG compression, blurring, and strong contrast adjustment can erase the grain, and then a shared background can't be found. A shared background can also be legitimate. One membrane is often exposed more than once or probed for several proteins, so check whether the images are described as separate experiments.
 
@@ -220,6 +220,7 @@ Bands in neighboring lanes look alike by nature, so likeness alone proves little
 
 - *Correlation* compares the brightness of the two bands, pixel by pixel, after they are lined up.
 - *Outline that matches* is the share of the band's edge where the two agree closely. If most of it matches and one part doesn't, the app says so, because a copied band is sometimes touched up.
+- *Resized* and the sentence under the animation describe what is done to the magenta band to lay it on the cyan one.
 
 It works on dark bands on a lighter background. Light bands on a dark background, lanes with heavy smears, and bands that touch their neighbors will often be missed. Use the original file if you can, because blurring and compression make bands look more alike.
 
@@ -245,13 +246,13 @@ A patch pasted over the background, or a box painted in a gray that is close but
 
 The same check runs in the Discontinuities tab. In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.
 
-A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge and breaks in very noisy backgrounds are missed.
+A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge are missed, and so are steps that are small next to the grain of the film. Heavy JPEG compression leaves a small step of its own at every eighth row and column. Where those steps are strong, a faint line that falls on that grid can't be told from the edge of a block, and it is not reported.
 
 Paint that is textured or copied from another part of the film will be missed, and so will pure white. Paint that is blurred or brushed on in several close grays doesn't hold one exact value, and neither does a painted area in a small, heavily compressed image. Those are left to the [low-grain check](#low-grain-areas), which finds them only when the film around them still has clear grain. The *Noise* view in the [Enhance](#enhance) tab shows such areas as dark patches. If you box an area, the app reports any large flat fill inside it.
 
 ## Discontinuities
 
-The app looks for straight vertical lines inside a panel where the pixels on one side don't continue into the other, which is what is left when lanes from different places are joined. The arrow moves along the line, and *Boost contrast* stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends. Horizontal lines are checked only in areas that you box, because they are almost always the edges of bands or panels.
+The app looks for straight vertical lines inside a panel where the pixels on one side don't continue into the other, which is what is left when lanes from different places are joined. The arrow moves along the line, and *Boost contrast* stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends. Horizontal seams are checked only in areas that you box, because they are almost always the edges of bands or panels. [Faint breaks](#faint-breaks) are checked in both directions everywhere.
 
 Borders and bands also break an image abruptly, so a line has to pass several checks:
 
@@ -262,7 +263,7 @@ Borders and bands also break an image abruptly, so a line has to pass several ch
 
 Lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.
 
-The tiles give the position of each line in pixels, counted from the left or the top of the image, and for a faint break they say which side is lighter.
+The tiles give the position of each line in pixels of the file you added, counted from the left or the top of the image, and for a faint break they say which side is lighter. For a page of a PDF, the position is counted in the picture of that page shown in the list, which is the part of the page that holds its figures.
 
 ### Filled areas
 
@@ -306,7 +307,7 @@ This tab reads what a file says about its own origin. It doesn't look at the pix
 - *Content Credentials* ([C2PA](https://c2pa.org/)) are a signed record inside the file that names the program that made it and the steps taken. Several of the large image generators and editors attach them. The app shows who the record is signed for, the program that wrote it, and the recorded steps.
 - *Source type* is a standard IPTC field, found in Content Credentials and in ordinary XMP metadata. The value `trainedAlgorithmicMedia` means the image came from a generative model. `compositeWithTrainedAlgorithmicMedia` means part of it did, as after a generative fill.
 - *Generation settings* are plain text notes that some generators save with their output: the prompt, steps, sampler, and seed from Stable Diffusion programs, a ComfyUI node graph, or a Midjourney prompt and job ID.
-- *Names an AI tool* means a generator or its maker appears in a software or credit field with no explicit label. Some of these programs also edit ordinary photos.
+- *Matches the name of an AI tool* means the name of a generator or its maker appears in a software or credit field with no explicit label. Some of these programs also edit ordinary photos, and some of the names are also ordinary words.
 - *Camera details* are the make and model in the Exif data.
 
 Read the result with three limits in mind:
@@ -321,7 +322,7 @@ For a PDF, the app looks for Content Credentials and XMP metadata of the PDF as 
 
 A result shows that two pieces look the same, that an area has no grain, or that a line looks abrupt. It doesn't show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.
 
-Images larger than 2,400 pixels on a side are reduced before they are checked, which softens fine grain and faint lines. Crop to the panel you care about to keep its original pixels.
+Images larger than 2,400 pixels on a side are reduced before they are checked, which softens fine grain and faint lines. The search for duplicates then works on a copy of at most 1,600 pixels on a side, and the comparison of backgrounds on one of at most 1,000. Crop to the panel you care about to keep its original pixels. Sizes and positions in the results are given in pixels of the file you added, or of the page picture for a PDF.
 
 The app can be wrong in both directions. Ordinary images are sometimes flagged, so look at each result yourself. Finding nothing doesn't mean that nothing was changed, either. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed. Use the highest-resolution version of a figure that you can get.
 

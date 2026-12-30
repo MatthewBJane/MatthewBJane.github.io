@@ -393,14 +393,14 @@ window.MathJax = {
 <p>A set of tools for checking the images in a scientific paper. Add one or more images, or the PDF of a paper, and pick a tab.</p>
 <ul>
 <li><em>Duplicates</em> finds a piece that appears twice, in one image or across several, even when the copy was flipped, rotated, resized, or stretched.</li>
-<li><em>Western blots</em> looks for backgrounds shared between blots, repeated bands, areas painted over with solid gray, and faint breaks in the background.</li>
-<li><em>Discontinuities</em> finds straight seams and edges where two pieces were joined or a patch was pasted in, and areas that were filled with flat gray or blacked out. It works on any kind of image.</li>
+<li><em>Western blots</em> looks for backgrounds shared between blots, repeated bands, areas of solid gray or with very little grain, and faint breaks in the background.</li>
+<li><em>Discontinuities</em> looks for straight seams and edges of the kind left where two pieces are joined or a patch is pasted in, and for areas of flat gray or pure black that end at a sharp edge. It works on any kind of image.</li>
 <li><em>Enhance</em> lets you move the black point, white point, and gamma yourself, to see what the other tabs see.</li>
 <li><em>AI detection</em> reads the labels that image generators and editors leave in a file.</li>
 </ul>
 <p>Each finding is shown as an animation that you can pause, save as a PNG, or download as a GIF, in the style <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> uses to show image duplication. A finding is a reason to look closer and not proof of misconduct, since membranes are reprobed, lanes are rearranged with a note in the legend, and compression leaves marks of its own. Everything runs in your browser, so your files are never uploaded.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="image-overlap/overlap.css?v=c689a9c5">
+<link rel="stylesheet" href="image-overlap/overlap.css?v=6e0cb2cc">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
   <div class="as-tabs" role="tablist" aria-label="What to look for">
     <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
@@ -544,23 +544,23 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=c3e3d699"></script>
+<script src="image-overlap/engine.js?v=1f49213b"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/provenance.js?v=f70cbf57"></script>
-<script src="image-overlap/overlap.js?v=69180d9b"></script>
+<script src="image-overlap/provenance.js?v=ff0e5bcd"></script>
+<script src="image-overlap/overlap.js?v=77156414"></script>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
-<li><em>Everywhere</em> compares every image with itself and with every other image. For a PDF, it finds the figures on each page and compares all of them, which can take a few minutes for a long paper. You can stop early and see what was found.</li>
+<li><em>Everywhere</em> compares every image with itself and with every other image. For a PDF, it finds the figures on each page and compares all of them, which can take a few minutes for a long paper. You can stop early and see what was found. The app takes up to 24 images at a time. In a PDF it reads the first 80 pages and keeps the first 24 that hold a figure, and it says so when something was left out.</li>
 <li><em>Boxed areas</em> looks only for the pieces you draw a box around, or checks only the panels you box for seams. It can find a piece that the automatic search missed. Pick a tight box around something distinctive.</li>
 </ul>
 </section>
 <section id="duplicates" class="level2">
 <h2 class="anchored" data-anchor-id="duplicates">Duplicates</h2>
-<p>Each animation starts with the image as it is. Then the matching pieces are outlined, one in cyan and one in magenta, and the magenta piece moves onto the cyan one. To save a single moment, pause the animation or drag its slider, then press <em>Download PNG</em>.</p>
+<p>Each animation starts with the image as it is. Then the matching pieces are outlined, one in cyan and one in magenta, and the magenta piece moves onto the cyan one. The sentence under the animation says what is done to the magenta piece on the way: flipped, rotated clockwise or counterclockwise, resized, or stretched. It doesn’t say which piece came first. To save a single moment, pause the animation or drag its slider, then press <em>Download PNG</em>.</p>
 <ul>
 <li><em>Subtract</em> turns the magenta piece into a negative and slides it over the cyan piece at half opacity. Where the two are identical, they cancel out and leave a flat gray surface. Anything that differs stays visible.</li>
-<li><em>The outlines</em> follow the part that is the same in both places, which doesn’t have to be a rectangle. Areas too smooth to compare are included when they lie inside it.</li>
+<li><em>The outlines</em> follow the part that is the same in both places, which doesn’t have to be a rectangle. Areas too smooth to compare are included when they lie inside it or along its edge, so <em>Size of match</em> can run a few pixels past the true edge of a copy.</li>
 <li><em>Overlay</em> puts one piece on top of the other and blinks between them. Where the two are identical, nothing changes.</li>
 <li><em>Color</em> codes the two pieces so that agreement and disagreement look different. Where both are dark it turns red, and where both are light it turns cyan. Anything dark in only one piece turns white (cyan piece) or black (magenta piece). Inside the matching area, a copy is red and cyan with no black or white rims around its features.</li>
 <li><em>Correlation</em> is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.</li>
@@ -579,12 +579,12 @@ window.MathJax = {
 <li><em>The outlines</em> mark the part of the background that is the same in both images. The two can share only part of a background, so the areas outside the outlines matter too.</li>
 <li><em>Tighten black and white points</em> makes that adjustment in the animation, separately for each image. Only the display changes. With it off, <em>Match brightness and contrast</em> still brings the two images to about the same darkness for the overlay. Turn both off to compare the original grays.</li>
 <li><em>Subtract</em>, <em>Overlay</em>, and <em>Color</em> work as they do for duplicates. Where the background is shared, the grain cancels to flat gray or stays still. Everywhere else it stays grainy or flickers.</li>
-<li><em>Background shared</em> is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out.</li>
-<li><em>Above chance</em> compares the best alignment with all the other ways to place one image over the other. The app needs at least 7.5 standard deviations to report a match, and more for flipped or resized images.</li>
+<li><em>Background shared</em> is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out. The matching area is found on a coarse grid, so the outline of a small patch runs a few pixels past its true edge, and the percentage is a little high for it.</li>
+<li><em>Above chance</em> compares the best alignment with all the other ways to place one image over the other. Between two images, the app needs at least 7.5 standard deviations to report a match, and at least 9 for flipped or resized images. Within one image it needs 8.5, except for the small copied patches described below.</li>
 <li><em>Offset</em> is shown when a patch of background appears twice in one image. It is how far the second copy lies from the first.</li>
 </ul>
-<p>A patch of background can also be copied within one image, for example to cover a band. The app reports a patch like this only when its grain matches almost exactly and the match disappears a few pixels away, because compression produces weaker repeats on its own.</p>
-<p>When several images share a background, the app links them into one group and shows just enough pairs to connect them. For images of different sizes, it compares the blot areas first, without the white margins, and then the whole pictures. It checks flipped, upside-down, and resized backgrounds, but not other rotations, and it skips the flipped ones when there are more than 12 images.</p>
+<p>A patch of background can also be copied within one image, for example to cover a band. A small patch barely moves the score for the whole image, so the app also looks at the six best alignments that reach 4 standard deviations. It reports a patch like this only when its grain matches almost exactly, one solid piece of it is at least about 40 pixels across, and the match disappears a few pixels away. Compression produces weaker repeats on its own, and a few scattered specks of grain always agree by chance.</p>
+<p>When several images share a background, the app links them into one group and shows just enough pairs to connect them. For images of different sizes, it compares the blot areas first, without the white margins, and then the whole pictures. It checks flipped, upside-down, and resized backgrounds, but not other rotations, and it skips the flipped and upside-down ones when there are more than 12 images. The backgrounds are compared on copies of at most 1,000 pixels on a side. Two figures with the same layout have panel edges in the same places. When only a thin rim along those edges agrees, and little of the background inside, the app doesn’t report it.</p>
 <p>The comparison depends on faint grain, so use the original files. Heavy JPEG compression, blurring, and strong contrast adjustment can erase the grain, and then a shared background can’t be found. A shared background can also be legitimate. One membrane is often exposed more than once or probed for several proteins, so check whether the images are described as separate experiments.</p>
 </section>
 <section id="repeated-bands" class="level3">
@@ -594,6 +594,7 @@ window.MathJax = {
 <ul>
 <li><em>Correlation</em> compares the brightness of the two bands, pixel by pixel, after they are lined up.</li>
 <li><em>Outline that matches</em> is the share of the band’s edge where the two agree closely. If most of it matches and one part doesn’t, the app says so, because a copied band is sometimes touched up.</li>
+<li><em>Resized</em> and the sentence under the animation describe what is done to the magenta band to lay it on the cyan one.</li>
 </ul>
 <p>It works on dark bands on a lighter background. Light bands on a dark background, lanes with heavy smears, and bands that touch their neighbors will often be missed. Use the original file if you can, because blurring and compression make bands look more alike.</p>
 </section>
@@ -616,13 +617,13 @@ window.MathJax = {
 <h3 class="anchored" data-anchor-id="faint-breaks">Faint breaks</h3>
 <p>A patch pasted over the background, or a box painted in a gray that is close but not equal, leaves a straight edge where the background shifts by a few gray levels. The shift is too small to see until the contrast is raised. The app looks for straight horizontal and vertical lines where the background on one side is slightly but consistently lighter than on the other, and gives more weight to two lines that meet at a corner. The arrow follows the line in the animation, as it does for a seam.</p>
 <p>The same check runs in the Discontinuities tab. In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.</p>
-<p>A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge and breaks in very noisy backgrounds are missed.</p>
+<p>A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge are missed, and so are steps that are small next to the grain of the film. Heavy JPEG compression leaves a small step of its own at every eighth row and column. Where those steps are strong, a faint line that falls on that grid can’t be told from the edge of a block, and it is not reported.</p>
 <p>Paint that is textured or copied from another part of the film will be missed, and so will pure white. Paint that is blurred or brushed on in several close grays doesn’t hold one exact value, and neither does a painted area in a small, heavily compressed image. Those are left to the <a href="#low-grain-areas">low-grain check</a>, which finds them only when the film around them still has clear grain. The <em>Noise</em> view in the <a href="#enhance">Enhance</a> tab shows such areas as dark patches. If you box an area, the app reports any large flat fill inside it.</p>
 </section>
 </section>
 <section id="discontinuities" class="level2">
 <h2 class="anchored" data-anchor-id="discontinuities">Discontinuities</h2>
-<p>The app looks for straight vertical lines inside a panel where the pixels on one side don’t continue into the other, which is what is left when lanes from different places are joined. The arrow moves along the line, and <em>Boost contrast</em> stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends. Horizontal lines are checked only in areas that you box, because they are almost always the edges of bands or panels.</p>
+<p>The app looks for straight vertical lines inside a panel where the pixels on one side don’t continue into the other, which is what is left when lanes from different places are joined. The arrow moves along the line, and <em>Boost contrast</em> stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends. Horizontal seams are checked only in areas that you box, because they are almost always the edges of bands or panels. <a href="#faint-breaks">Faint breaks</a> are checked in both directions everywhere.</p>
 <p>Borders and bands also break an image abruptly, so a line has to pass several checks:</p>
 <ul>
 <li>It isn’t a printed line, a letter, a frame, or the edge of blank paper.</li>
@@ -631,7 +632,7 @@ window.MathJax = {
 <li>It doesn’t repeat at even spacing, as JPEG blocks and enlarged pixels do.</li>
 </ul>
 <p>Lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.</p>
-<p>The tiles give the position of each line in pixels, counted from the left or the top of the image, and for a faint break they say which side is lighter.</p>
+<p>The tiles give the position of each line in pixels of the file you added, counted from the left or the top of the image, and for a faint break they say which side is lighter. For a page of a PDF, the position is counted in the picture of that page shown in the list, which is the part of the page that holds its figures.</p>
 <section id="filled-areas" class="level3">
 <h3 class="anchored" data-anchor-id="filled-areas">Filled areas</h3>
 <p>The edge of a filled area is a discontinuity too, so this tab also runs the <a href="#painted-areas">painted-area check</a> and the <a href="#low-grain-areas">low-grain check</a> on every image, whether or not it is a blot. A second check looks for blacked-out areas in dark images such as fluorescence micrographs.</p>
@@ -668,7 +669,7 @@ window.MathJax = {
 <li><em>Content Credentials</em> (<a href="https://c2pa.org/">C2PA</a>) are a signed record inside the file that names the program that made it and the steps taken. Several of the large image generators and editors attach them. The app shows who the record is signed for, the program that wrote it, and the recorded steps.</li>
 <li><em>Source type</em> is a standard IPTC field, found in Content Credentials and in ordinary XMP metadata. The value <code>trainedAlgorithmicMedia</code> means the image came from a generative model. <code>compositeWithTrainedAlgorithmicMedia</code> means part of it did, as after a generative fill.</li>
 <li><em>Generation settings</em> are plain text notes that some generators save with their output: the prompt, steps, sampler, and seed from Stable Diffusion programs, a ComfyUI node graph, or a Midjourney prompt and job ID.</li>
-<li><em>Names an AI tool</em> means a generator or its maker appears in a software or credit field with no explicit label. Some of these programs also edit ordinary photos.</li>
+<li><em>Matches the name of an AI tool</em> means the name of a generator or its maker appears in a software or credit field with no explicit label. Some of these programs also edit ordinary photos, and some of the names are also ordinary words.</li>
 <li><em>Camera details</em> are the make and model in the Exif data.</li>
 </ul>
 <p>Read the result with three limits in mind:</p>
@@ -682,7 +683,7 @@ window.MathJax = {
 <section id="what-a-result-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-result-means">What a result means</h2>
 <p>A result shows that two pieces look the same, that an area has no grain, or that a line looks abrupt. It doesn’t show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.</p>
-<p>Images larger than 2,400 pixels on a side are reduced before they are checked, which softens fine grain and faint lines. Crop to the panel you care about to keep its original pixels.</p>
+<p>Images larger than 2,400 pixels on a side are reduced before they are checked, which softens fine grain and faint lines. The search for duplicates then works on a copy of at most 1,600 pixels on a side, and the comparison of backgrounds on one of at most 1,000. Crop to the panel you care about to keep its original pixels. Sizes and positions in the results are given in pixels of the file you added, or of the page picture for a PDF.</p>
 <p>The app can be wrong in both directions. Ordinary images are sometimes flagged, so look at each result yourself. Finding nothing doesn’t mean that nothing was changed, either. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed. Use the highest-resolution version of a figure that you can get.</p>
 </section>
 <section id="how-it-works" class="level2">

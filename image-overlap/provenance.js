@@ -187,6 +187,9 @@ var Provenance = (function () {
     negativeFilm: ["camera", "scanned from film"], positiveFilm: ["camera", "scanned from film"], print: ["camera", "scanned from a print"]
   };
   var MAKERS = /\b(openai|chatgpt|dall[-·. ]?e|sora|gpt-image|gemini|imagen|google ai|made with google|firefly|generative fill|copilot|bing image creator|microsoft designer|midjourney|stable ?diffusion|stability ?ai|sdxl|flux|black forest labs|titan image|nova canvas|meta ai|imagine with meta|anthropic|claude|leonardo|ideogram|grok|xai|novelai|comfyui|automatic1111|invokeai|fooocus|recraft|runway|pika|kling|playground ?ai|dreamstudio|krea)\b/i;
+  // Names that are also ordinary words, given names, or instrument names. In a credit, source, or comment field
+  // they are more likely to be one of those than a program, so there only the unmistakable names count.
+  var PLAIN = /\b(openai|chatgpt|dall[-·. ]?e|gpt-image|google ai|made with google|adobe firefly|generative fill|bing image creator|microsoft designer|midjourney|stable ?diffusion|stability ?ai|sdxl|black forest labs|titan image|nova canvas|meta ai|imagine with meta|novelai|comfyui|automatic1111|invokeai|fooocus|playground ?ai|dreamstudio)\b/i;
   function attr(x, name) { var m = new RegExp(name + "\\s*=\\s*\"([^\"]*)\"").exec(x) || new RegExp("<" + name + "[^>]*>\\s*(?:<rdf:(?:Alt|Seq|Bag)>\\s*<rdf:li[^>]*>)?([^<]+)").exec(x); return m ? clean(m[1].replace(/&quot;/g, "\"").replace(/&amp;/g, "&").replace(/&#x?[0-9A-Fa-f]+;/g, " ")) : ""; }
   function read(R) {
     var F = R.findings, seen = {};
@@ -200,7 +203,7 @@ var Provenance = (function () {
       var acts = m.actions.map(function (a) { return a.action.replace(/^c2pa\./, "") + (a.agent ? " (" + a.agent + ")" : ""); }).filter(function (s, i, l) { return l.indexOf(s) === i; });
       if (acts.length) add("note", "Recorded steps", acts.slice(0, 12).join(", ") + ".");
       var hit = MAKERS.exec(m.generator.concat(m.signers, m.actions.map(function (a) { return a.agent; })).join(" | "));
-      if (hit) add("maker", "Names an AI tool or its maker", "\"" + hit[0] + "\" appears in the Content Credentials. Some of these tools also edit photos, so check the source type.");
+      if (hit) add("maker", "Matches the name of an AI tool or its maker", "\"" + hit[0] + "\" appears in the Content Credentials, and an AI image tool or its maker goes by that name. Some of these tools also edit photos, so check the source type.");
     });
     if (R.c2paRaw && !R.c2pa) add("cred", "Content Credentials found", "The file holds a C2PA manifest, but this page could not read its contents.");
     if (R.xmp) {
@@ -220,8 +223,8 @@ var Provenance = (function () {
     if (/novelai/i.test(T.software || "") || /novelai/i.test(T.source || "")) add("ai", "Generation settings found", "The file names NovelAI as the software and carries its generation settings.");
     var desc = [T.description, attr(R.xmp || "", "dc:description"), R.exif.Description, uc].filter(Boolean).join(" ");
     if (/Job ID:\s*[0-9a-f-]{20,}/i.test(desc) || /--(?:v|ar|niji|stylize|chaos)\s+[\d.:]+/.test(desc) && /midjourney/i.test([T.author, attr(R.xmp || "", "dc:creator"), desc].join(" "))) add("ai", "Midjourney job details found", "The description holds a prompt and a Midjourney job ID, which Midjourney writes into the images it makes.");
-    var all = R.fields.filter(function (f) { return /^(Creator tool|Credit|Software|AI system|Generator|Source|Comment)/i.test(f[0]); }).map(function (f) { return f[1]; }).join(" | "), hit = MAKERS.exec(all);
-    if (hit && !F.some(function (f) { return f.level === "maker"; })) add("maker", "Names an AI tool or its maker", "\"" + hit[0] + "\" appears in the metadata. On its own, a name shows which program saved the file, not how the picture was made.");
+    var tool = R.fields.filter(function (f) { return /^(Creator tool|Software|AI system|Generator)/i.test(f[0]); }).map(function (f) { return f[1]; }).join(" | "), said = R.fields.filter(function (f) { return /^(Credit|Source|Comment)/i.test(f[0]); }).map(function (f) { return f[1]; }).join(" | "), hit = MAKERS.exec(tool) || PLAIN.exec(said);
+    if (hit && !F.some(function (f) { return f.level === "maker"; })) add("maker", "Matches the name of an AI tool or its maker", "\"" + hit[0] + "\" appears in the metadata, and an AI image tool or its maker goes by that name. The same word can mean something else. Even when it is the tool, a name shows which program saved the file, not how the picture was made.");
     if (R.exif["Camera make"] || R.exif["Camera model"]) add("camera", "Camera details present", "The Exif data names " + clean([R.exif["Camera make"], R.exif["Camera model"]].filter(Boolean).join(" ")) + ". Exif is plain text that any program can write, so it supports a camera origin without proving it.");
     R.verdict = F.some(function (f) { return f.level === "ai"; }) ? "ai" : F.some(function (f) { return f.level === "edit"; }) ? "edit" : F.some(function (f) { return f.level === "maker"; }) ? "maker" : F.some(function (f) { return f.level === "cred"; }) ? "cred" : F.some(function (f) { return f.level === "camera"; }) ? "camera" : "none";
   }

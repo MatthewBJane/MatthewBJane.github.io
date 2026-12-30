@@ -984,17 +984,18 @@ function OverlapEngine() {
       for (y = 0; y < c.h * c.st; y++) for (x = 0; x < c.w * c.st; x++) { i = ((y / c.st) | 0) * c.w + ((x / c.st) | 0); var X = x + w.sx, Y = y + w.sy, p = y * a.w + x, q = Y * b.w + X; if (X < 0 || Y < 0 || X >= b.w || Y >= b.h || !a.m[p] || !b.m[q]) continue; t[i] += a.d[p]; M[i]++; P[i] += a.z[p] * b.z[q]; }
       for (i = 0; i < n; i++) { if (M[i]) t[i] /= M[i]; if (c.on[i] && M[i] > 5) h[Math.min(63, t[i] >> 2)] += Math.max(0, P[i]); }
       var top = 0, best = -1; for (k = 0; k < 64; k++) { var v = 0; for (i = -4; i <= 4; i++) v += h[k + i] || 0; if (v > best) { best = v; top = k * 4 + 2; } }
-      var can = 0, hit = 0, rs = 0, rn = 0, box = [1e9, 1e9, -1, -1], keep = new Uint8Array(n), near = function (i) { return M[i] > 5 && Math.abs(t[i] - top) < 32; };
+      var can = 0, hit = 0, most = 0, rs = 0, rn = 0, box = [1e9, 1e9, -1, -1], keep = new Uint8Array(n), near = function (i) { return M[i] > 5 && Math.abs(t[i] - top) < 32; };
       for (i = 0; i < n; i++) {                // connected pieces of at least 15 cells
         if (near(i)) can++;
         if (!c.on[i] || lab[i] || (M[i] > 5 && !near(i))) continue;
         var st = [i], all = []; lab[i] = 1;
         while (st.length) { var j = st.pop(); all.push(j); [j - 1, j + 1, j - c.w, j + c.w].forEach(function (u) { if (u >= 0 && u < n && c.on[u] && !lab[u] && (M[u] <= 5 || near(u))) { lab[u] = 1; st.push(u); } }); }
-        if (all.length >= 15) all.forEach(function (u) { keep[u] = 1; if (near(u)) { hit++; rs += P[u]; rn += M[u]; } x = (u % c.w) * c.st; y = ((u / c.w) | 0) * c.st; box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x + c.st), Math.max(box[3], y + c.st)]; });
+        var was = hit; if (all.length >= 15) all.forEach(function (u) { keep[u] = 1; if (near(u)) { hit++; rs += P[u]; rn += M[u]; } x = (u % c.w) * c.st; y = ((u / c.w) | 0) * c.st; box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x + c.st), Math.max(box[3], y + c.st)]; });
+        most = Math.max(most, hit - was);        // the largest single piece
       }
       var hug = widen(M.map(function (v) { return v < 8 ? 1 : 0; }), c.w, c.h, 2), deep = 0, kept = 0; for (i = 0; i < n; i++) if (keep[i] && M[i] > 5) { kept++; if (!hug[i]) deep++; }
       if (rn < 600 || hit < 40) return null;
-      return { hit: hit, deep: deep / (kept || 1), sx: w.sx, sy: w.sy, box: box, share: hit / can, r: rs / rn, cells: { on: keep, w: c.w, h: c.h, st: c.st } };
+      return { hit: hit, most: most, deep: deep / (kept || 1), sx: w.sx, sy: w.sy, box: box, share: hit / can, r: rs / rn, cells: { on: keep, w: c.w, h: c.h, st: c.st } };
     }
     // black and white points for each piece, taken from the shared background, so the grain fills the range in both
     function levels(a, b, w) {
@@ -1075,16 +1076,19 @@ function OverlapEngine() {
       var w = null;
       // A small cloned patch barely moves the whole-image score, but inside the patch the grain agrees almost
       // perfectly. Try the weaker offsets too, and keep one whose patch is solid and doesn't show up at
-      // nearby offsets, as compression patterns do.
+      // nearby offsets, as compression patterns do. Among so many offsets, a few scattered specks always
+      // agree by chance, so one solid piece has to hold at least 90 cells (about 38 x 38 pixels).
       if (!best && self && !A.boxed) Grain.fit(a, b, 6, true, 4).some(function (p) {
         var v = Grain.where(a, b, p); if (!v || !v.box) return false;
-        v = Grain.film(a, b, v); if (!v || v.deep < 0.45 || v.r < 0.55 || v.hit < 55 || lone(a, b, v) > 0.3) return false;
+        v = Grain.film(a, b, v); if (!v || v.deep < 0.45 || v.r < 0.55 || v.hit < 55 || v.most < 90 || lone(a, b, v) > 0.3) return false;
         best = { p: p, a: a, b: b, k: 1, fx: 0, fy: 0 }; w = v; return true;
       });
       if (!best) return;
       if (!w) {
         w = Grain.where(best.a, best.b, best.p); if (!w || !w.box) return;
         w = Grain.film(best.a, best.b, w); if (!w || (self && w.deep < 0.45)) return;     // ripples along panel edges repeat too
+        // two figures laid out alike: the rims of their panels line up and agree, and little else does
+        if (!self && w.deep < 0.45 && w.share < 0.25) return;
       }
       var lv = Grain.levels(best.a, best.b, w);
       // nearly solid gray, such as bars in a plot: only if the match is tied to this one offset
@@ -1169,9 +1173,9 @@ function OverlapEngine() {
     out = out.filter(function (q) { var r = q.key >> 16, u = (q.key >> 8) & 255, b = q.key & 255; return Math.max(r, u, b) - Math.min(r, u, b) <= 14 && q.tone > 30 && q.tone < 241 && q.solid >= 0.6 * q.area && q.kinds < 3 && q.blocks < 1.6 * q.area && (only || (film < 400 || q.film >= 0.18) && (q.same >= 60 && q.same >= 0.23 * q.rim || q.bands > 0)); });
     if (!out.length) return null;
     out.sort(function (p, q) { return q.area - p.area; });
-    // the 5 x 5 window trims two pixels all around; put them back where the value agrees
+    // the 5 x 5 window trims two pixels all around; put them back where the value is exactly the same
     var all = new Uint8Array(n), box = [w, h, 0, 0], total = 0, wide;
-    out.forEach(function (q) { wide = widen(q.mask, w, h, 2); for (i = 0; i < n; i++) if (wide[i] && Math.abs(g[i] - q.tone) <= 1) all[i] = 1; });
+    out.forEach(function (q) { wide = widen(q.mask, w, h, 2); for (i = 0; i < n; i++) if (wide[i] && d[4 * i] * 65536 + d[4 * i + 1] * 256 + d[4 * i + 2] === q.key) all[i] = 1; });
     for (i = 0; i < n; i++) if (all[i]) { total++; x = i % w; y = (i / w) | 0; if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x >= box[2]) box[2] = x + 1; if (y >= box[3]) box[3] = y + 1; }
     return { kind: "paint", mask: all, w: w, h: h, box: box, share: total / n, area: total, tones: out.map(function (q) { return q.tone; }), sd: out[0].same > 60 ? out[0].sd : 0 };
   }
@@ -1397,11 +1401,16 @@ function OverlapEngine() {
     keep=keep.filter(function(q){return q.step*q.sg>P.hold*q.amp});
     var lines=keep.filter(function(q){return!keep.some(function(k){return k!==q&&Math.abs(Math.abs(k.y-q.y)%8)<1&&Math.abs(k.y-q.y)<=32&&k.n>0.4*q.n&&Math.min(k.to,q.to)-Math.max(k.from,q.from)>0.4*q.n})});
     if(lines.length>P.most)return;
-    lines.forEach(function(q){var o={turned:turned,at:(turned?oy:ox)+q.y+0.5,from:(turned?ox:oy)+q.from,to:(turned?ox:oy)+q.to+1,score:q.score,full:q.n/w,strength:q.amp/q.sd,amp:q.amp,step:q.step,faint:true};out.push(o)})}
+    // Heavy JPEG compression leaves a step at every eighth row. Where the steps at one of the eight row positions
+    // are much larger than at the others, a faint line at that position can't be told from the edge of a block.
+    var ph=[[],[],[],[],[],[],[],[]];for(y=R;y<h-R;y++){var gs=0,gc=0;for(x=0;x<w;x+=2){i=y*w+x;if(V[i]){gs+=Math.abs(T[i]);gc++}}if(gc>20)ph[y%8].push(gs/gc)}
+    var md=ph.map(function(a){a.sort(function(p,q){return p-q});return a.length?a[a.length>>1]:0});
+    lines.forEach(function(q){var p=q.y%8,rest=md.filter(function(v,k){return k!==p}).sort(function(a,b){return a-b}),ref=rest[3];q.grid=ref>0?md[p]>P.grid*ref:md[p]>0.2});
+    lines.forEach(function(q){var o={turned:turned,at:(turned?oy:ox)+q.y+1,from:(turned?ox:oy)+q.from,to:(turned?ox:oy)+q.to+1,score:q.score,full:q.n/w,strength:q.amp/q.sd,amp:q.amp,step:q.step,faint:true,grid:q.grid};out.push(o)})}
     // pic: the color picture. In a nearly black field (fluorescence) the steps are under one gray level, so the
     // brightest channel is lifted first, as raising the white point would do
     function find(g, boxes, pic) {
-      var P = { edge: 22, grow: 3, rows: 3, along: 6, floor: 0.25, k: 2.6, crisp: 2.2, gap: 14, min: 28, share: 0.08, far: 7, hold: 0.45, most: 40 }, out = [];
+      var P = { edge: 22, grow: 3, rows: 3, along: 6, floor: 0.25, k: 2.6, crisp: 2.2, gap: 14, min: 28, share: 0.08, far: 7, hold: 0.45, most: 40, grid: 1.6 }, out = [];
       (boxes && boxes.length ? boxes : [[0, 0, g.w, g.h]]).forEach(function (b) {
         var x0 = Math.max(0, b[0] | 0), y0 = Math.max(0, b[1] | 0), w = Math.min(g.w, b[2]) - x0, h = Math.min(g.h, b[3]) - y0, got = [], x, y; if (w < 60 || h < 60) return;
         var d = new Float32Array(w * h), t = new Float32Array(w * h), u = [], G = 1, i, v; for (y = 0; y < h; y++) for (x = 0; x < w; x++) d[y * w + x] = t[x * h + y] = g.d[(y + y0) * g.w + x + x0];
@@ -1418,7 +1427,7 @@ function OverlapEngine() {
         });
         // in a dark field, compression leaves short steps of its own. Keep long lines that stop inside the field, as a pasted box does
         if (G > 1) keep = got.filter(function (q) { var len = q.to - q.from; return len >= 200 && q.full <= 0.6 && Math.abs(q.step) >= 0.8 * q.amp; });
-        if (keep.length <= (G > 1 ? 6 : 4)) keep.forEach(function (q) { q.box = [x0, y0, x0 + w, y0 + h]; if (G > 1) { q.dark = G; q.amp /= G; q.step /= G; q.bits = bits; } out.push(q); });
+        if (keep.length <= (G > 1 ? 6 : 4)) keep.forEach(function (q) { if (q.grid) return; q.box = [x0, y0, x0 + w, y0 + h]; if (G > 1) { q.dark = G; q.amp /= G; q.step /= G; q.bits = bits; } out.push(q); });
       });
       return out.sort(function (p, q) { return q.score - p.score; });
     }
