@@ -48,6 +48,8 @@ website:
         menu:
           - href: image-overlap.qmd
             text: Image Forensics Suite
+          - href: excel-forensics.qmd
+            text: Excel Forensics
       - href: https://auditclinicalevidence.org
         text: ACE
         aria-label: "Audit Clinical Evidence (ACE), opens another site"

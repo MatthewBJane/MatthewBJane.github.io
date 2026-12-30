@@ -1,0 +1,79 @@
+---
+title: "Excel Forensics"
+description: "Reads an Excel workbook in your browser and reports its properties, hidden parts, editing leftovers, repeated runs of numbers, and unusual columns, with a PDF report."
+toc: false
+page-layout: full
+resources:
+  - excel-forensics/xlsx.js
+  - excel-forensics/report.js
+  - excel-forensics/app.js
+  - excel-forensics/excel.css
+  - excel-forensics/example.xlsx
+  - artifact-simulator/simulator.css
+---
+
+A tool for examining a data file the way a forensic reader would. Add an Excel workbook (.xlsx or .xlsm) or a CSV file. The page lists what the file says about its own history, what is hidden or left over inside it, and which numbers and formulas look unusual, and it writes the findings to a PDF report you can file.
+
+A finding is a place to look and a question to ask. Repeated values, typed-over formulas, hidden sheets, and editing leftovers all have ordinary explanations. Everything runs in your browser, so the file is never uploaded.
+
+```{=html}
+<link rel="stylesheet" href="artifact-simulator/simulator.css">
+<link rel="stylesheet" href="excel-forensics/excel.css">
+<div class="as-app sim-page" id="xf-app">
+  <div class="xf-top">
+    <label class="xf-slot"><input type="file" accept=".xlsx,.xlsm,.xltx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"><span class="xf-name">Choose a workbook</span><span class="xf-hint">.xlsx, .xlsm, or .csv, or drop one here</span></label>
+    <button type="button" class="xf-example">Try a simulated example</button>
+  </div>
+  <p class="xf-status" role="status"></p>
+  <div class="xf-out"></div>
+</div>
+<script src="excel-forensics/xlsx.js"></script>
+<script src="excel-forensics/report.js"></script>
+<script src="excel-forensics/app.js"></script>
+```
+
+## What it checks
+
+The findings come in three levels. *Check first* marks things that most often matter. *Unusual* marks things that are often innocent. *For the record* is information with no judgment attached.
+
+### The file's own history
+
+- *Document properties*: author, the person who last saved the file, creation and save times, the program and its version, company, and any custom properties.
+- *Saved folder path*: Excel can record the folder a file was last saved in, which often includes a user name.
+- *Links to other files*, *data connections*, *comments* with their authors, and the people named in threaded comments.
+- *Zip timestamps*: an .xlsx file is a zip folder. Excel stamps every part 1980-01-01, so other stamps suggest another program wrote or repacked the file.
+- *SHA-256* of the file, so that a report can be tied to the exact file that was read.
+
+### Hidden and left over
+
+- *Hidden and very hidden sheets*, hidden rows and columns, filters, and the last recorded sort.
+- *Text stored but not used*: Excel keeps one list of all the text in a workbook. Entries that no cell uses are usually left from cells that were deleted or overwritten.
+- *Hidden defined names*, and names that point at deleted cells.
+- *Pivot table caches*, which hold their own copy of the source data and can keep rows that were later changed in the sheet.
+- *Change history* from shared workbooks, *macros*, and *embedded files*.
+
+### Numbers
+
+- *Repeated runs*: six or more numbers in a row that appear twice, in one column or in two, on any sheets. The search also finds runs that match after a constant is added. Constant runs, counting sequences, and runs with fewer than three different values are left out.
+- *Identical rows*: rows whose numbers all match another row, ignoring ID columns.
+- *Last digits*: for a column of measured values, the final recorded digit should be spread about evenly. The page reads every value at the column's own number of decimals and gives a chi-square test. It applies to measurements and not to counts, rounded scores, or computed values.
+- *Odd precision*: a few cells with more decimals than the rest of their column.
+- *Numbers stored as text*, one value that fills much of a column, and cells formatted differently from the rest of their column.
+
+### Formulas
+
+- *Typed numbers among formulas*: a column that is almost all formulas, with a few cells where a number was typed in.
+- *Formulas unlike their column*: each formula is rewritten relative to its own cell, so a formula filled down a column reads the same in every row. The ones that differ are listed.
+- *Calculation chain*: Excel keeps a list of formula cells in the order it works through them, which mostly follows the order the formulas were entered. A row that was moved after its formula was written can sit out of sequence. This is the check [Data Colada](https://datacolada.org/109) used to show that rows in a published data set had been moved.
+
+## The report
+
+*Download PDF report* writes a plain, text-only PDF with the file's name, size, and SHA-256, the findings, the document properties, a summary of every sheet and numeric column, the repeated runs, and the list of parts inside the file. *Download findings (JSON)* gives the same information in a form other programs can read. Under *Parts inside the file* you can open or save any XML part of the workbook.
+
+## Limits
+
+- The old binary format (.xls), OpenDocument files (.ods), and password-protected workbooks can't be read. Saving an .xls file as .xlsx makes it readable but rewrites its properties, so keep the original.
+- Properties are plain text. Any program can write them, and times come from the clock of the computer that saved the file.
+- Files written by R, Python, SPSS, or Google Sheets carry far less history than files saved by Excel, and some checks, such as the calculation chain, have nothing to read.
+- Macro code, charts, and images are not examined.
+- The checks are fixed and automatic. They can miss fabricated data that was made carefully, and they will flag honest data that has repeats for ordinary reasons.
