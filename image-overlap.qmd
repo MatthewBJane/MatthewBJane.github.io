@@ -1,6 +1,6 @@
 ---
 title: "Image Forensics Suite"
-description: "Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, splice lines, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding."
+description: "Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, discontinuities, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding."
 toc: false
 page-layout: full
 resources:
@@ -20,9 +20,9 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
   <div class="as-tabs" role="tablist" aria-label="What to look for">
     <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
     <button type="button" role="tab" class="as-tab" data-tab="blots" aria-selected="false">Western blots</button>
-    <button type="button" role="tab" class="as-tab" data-tab="splices" aria-selected="false">Splices</button>
+    <button type="button" role="tab" class="as-tab" data-tab="splices" aria-selected="false">Discontinuities</button>
     <button type="button" role="tab" class="as-tab" data-tab="levels" aria-selected="false">Enhance</button>
-    <button type="button" role="tab" class="as-tab" data-tab="source" aria-selected="false">AI labels</button>
+    <button type="button" role="tab" class="as-tab" data-tab="source" aria-selected="false">AI detection</button>
   </div>
   <div class="as-body">
     <div class="as-controls">
@@ -184,7 +184,7 @@ Each animation starts with the image as it is. Then the matching pieces are outl
 
 ## Western blots
 
-This tab runs five checks on every image: shared backgrounds, repeated bands, painted areas, faint breaks in the background, and the seams described under [Splices](#splices).
+This tab runs five checks on every image: shared backgrounds, repeated bands, painted areas, faint breaks in the background, and the seams described under [Discontinuities](#discontinuities).
 
 ### Shared backgrounds
 
@@ -227,13 +227,13 @@ An area is reported only if it is large, holds one exact value, and either runs 
 
 A patch pasted over the background, or a box painted in a gray that is close but not equal, leaves a straight edge where the background shifts by a few gray levels. The shift is too small to see until the contrast is raised. The app looks for straight horizontal and vertical lines where the background on one side is slightly but consistently lighter than on the other, and gives more weight to two lines that meet at a corner. The arrow follows the line in the animation, as it does for a seam.
 
-The same check runs in the Splices tab. In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.
+The same check runs in the Discontinuities tab. In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.
 
 A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge and breaks in very noisy backgrounds are missed.
 
 Paint that is blurred, textured, or copied from another part of the film will be missed, and so will pure black or white. If you box an area, the app reports any large flat fill inside it.
 
-## Splices
+## Discontinuities
 
 The app looks for straight vertical lines inside a panel where the pixels on one side don't continue into the other, which is what is left when lanes from different places are joined. The arrow moves along the line, and *Boost contrast* stretches the middle tones beside it, because seams are often faint. The cyan marks show where the line starts and ends. Horizontal lines are checked only in areas that you box, because they are almost always the edges of bands or panels.
 
@@ -266,7 +266,7 @@ Everything at or below the *black point* turns black, everything at or above the
 
 The *Color* overlay and these views follow the ideas in the free [Photoshop tools](https://ori.hhs.gov/advanced-forensic-actions) from the U.S. Office of Research Integrity (ORI). They were written from scratch for this page, and ORI had no part in it. False color and strong contrast make harmless details look dramatic, so use them to decide where to look, and check anything you find against the original image.
 
-## AI labels
+## AI detection
 
 This tab reads what a file says about its own origin. It doesn't look at the pixels, and it can't tell whether an unlabeled image is real. Add the original file. A screenshot or a pasted image carries none of this.
 
@@ -302,6 +302,6 @@ For painted areas, it looks for pixels whose 5 × 5 neighborhood holds a single 
 
 For faint breaks, it averages the background along short stretches of each row and column and compares the two sides of every possible line. It keeps lines where the step is small, has the same sign along most of the length, and is sharp across one or two pixels.
 
-For AI labels, it reads the file's bytes directly: the JUMBF boxes that hold a C2PA manifest (in JPEG APP11 segments, a PNG `caBX` chunk, or a WebP `C2PA` chunk), the XMP packet, the Exif tags, and PNG text chunks. The file never leaves your browser.
+For AI detection, it reads the file's bytes directly: the JUMBF boxes that hold a C2PA manifest (in JPEG APP11 segments, a PNG `caBX` chunk, or a WebP `C2PA` chunk), the XMP packet, the Exif tags, and PNG text chunks. The file never leaves your browser.
 
-For splices, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column of a panel and keeps the lines that stand far above the rest. If a panel was enlarged, which blurs a seam, it is first shrunk to about its original resolution.
+For discontinuities, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column of a panel and keeps the lines that stand far above the rest. If a panel was enlarged, which blurs a seam, it is first shrunk to about its original resolution.

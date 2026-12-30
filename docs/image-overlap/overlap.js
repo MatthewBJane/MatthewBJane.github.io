@@ -334,7 +334,7 @@
     return { th: th, a: s * Math.hypot(M[0], M[3]), b: c * M[1] + n * M[4], d: -n * M[1] + c * M[4] };
   }
   function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : tab === "blots" ? "background" : "copy"; }
-  /* ---------- AI labels: what the file itself says about where it came from ---------- */
+  /* ---------- AI detection: what the file itself says about where it came from ---------- */
   var HEAD = { ai: "Labeled as AI-generated", edit: "Labeled as edited with AI", maker: "Names an AI tool, with no explicit AI label", cred: "Has Content Credentials, with no AI label", camera: "No AI label. Camera details present", none: "No AI label or provenance data found" };
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
   async function sourceTab() {
