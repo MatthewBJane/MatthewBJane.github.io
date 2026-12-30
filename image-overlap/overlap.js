@@ -584,7 +584,7 @@
   }
 
   /* ---------- playback ---------- */
-  function label() { var b = $(".io-play"); b.textContent = playing ? "Pause" : "Play"; $(".io-time").value = scene ? Math.round(1000 * ((clock % scene.total) / scene.total)) : 0; }
+  function label() { var b = $(".io-play"); b.innerHTML = '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="' + (playing ? "M2 1h3v10H2zM7 1h3v10H7z" : "M2 .8v10.4L11 6z") + '"/></svg><span>' + (playing ? "Pause" : "Play") + "</span>"; $(".io-time").value = scene ? Math.round(1000 * ((clock % scene.total) / scene.total)) : 0; }
   function tick(now) {
     if (!playing || !scene) return;
     clock = (clock + Math.min(100, now - last)) % scene.total; last = now;
@@ -604,6 +604,7 @@
     });
     return out;
   }
+  function fileName() { return "image-" + (scene.enh ? "enhanced" : scene.seam ? "seam" : scene.paint ? "painted-area" : (tab === "blots" ? (scene.m.kind === "band" ? "band-" : "background-") : "overlap-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : ""); }
   function saveGif() {
     var b = $(".io-gif"), W = scene.enh ? 640 : 540, H = Math.round(W / scene.ar), c = newCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true }), list = frames(), i = 0, me = scene, was = playing;
     function grab(t) { draw(g, W, H, t); return g.getImageData(0, 0, W, H).data; }
@@ -615,10 +616,17 @@
       b.textContent = "Making GIF " + Math.round(100 * i / list.length) + "%";
       if (i < list.length) return setTimeout(next, 0);
       var a = document.createElement("a"), url = URL.createObjectURL(new Blob([gif.end()], { type: "image/gif" }));
-      a.href = url; a.download = "image-" + (scene.enh ? "enhanced" : scene.seam ? "seam" : scene.paint ? "painted-area" : (tab === "blots" ? (scene.m.kind === "band" ? "band-" : "background-") : "overlap-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : "") + ".gif"; document.body.appendChild(a); a.click(); a.remove();
+      a.href = url; a.download = fileName() + ".gif"; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
       b.disabled = false; b.textContent = "Download GIF"; if (was) play();
     })();
+  }
+
+  // the frame on screen, drawn again at a larger size
+  function saveFrame() {
+    if (!scene) return; stop(); draw(ctx, canvas.width, canvas.height, clock);
+    var W = 1920, c = newCanvas(W, W / scene.ar), name = fileName() + "-frame"; draw(c.getContext("2d", { willReadFrequently: true }), c.width, c.height, clock);
+    c.toBlob(function (b) { var a = document.createElement("a"), url = URL.createObjectURL(b); a.href = url; a.download = name + ".png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000); }, "image/png");
   }
 
   /* ---------- enhance: black point, white point, gamma, and false color by hand, with an animation ---------- */
@@ -820,6 +828,7 @@
   $(".io-play").addEventListener("click", function () { if (playing) stop(); else play(); });
   $(".io-time").addEventListener("input", function () { if (!scene) return; var v = +this.value; stop(); clock = v / 1000 * scene.total * 0.9999; draw(ctx, canvas.width, canvas.height, clock); });
   $(".io-gif").addEventListener("click", saveGif);
+  $(".io-shot").addEventListener("click", saveFrame);
   app.addEventListener("change", function (e) {
     var t = e.target;
     if (t.name === "io-m") return show(+t.value);
