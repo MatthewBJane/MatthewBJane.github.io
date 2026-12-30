@@ -57,6 +57,7 @@ var ExcelReport = (function () {
     D.pair("Report made", when + " (Excel Forensics version " + R.version + ")");
     D.gap(4);
     D.text("This report lists what the file contains and what looks unusual in it. It was produced by fixed, automatic checks and has not been reviewed by a person. Nothing here shows why a feature is present. Repeated values, typed-over formulas, hidden sheets, and leftovers from editing all have ordinary explanations, so each item is a place to look and a question to ask. The SHA-256 value identifies the exact file that was read.", { size: 9.5, gray: 0.25 });
+    D.text("Disclaimer. This report is provided as is, for information only, with no warranty of accuracy or completeness. It is not a finding of error or misconduct. Matthew B. Jan\xe9 takes no responsibility for any decision or action taken on the basis of this report or of the tool that produced it. Anyone relying on it should check the results independently.", { size: 9.5, font: "F2", gray: 0.15 });
     D.h2("Findings");
     if (!R.findings.length) D.text("None of the checks found anything to report.");
     R.findings.forEach(function (f) { D.text("[" + TAG[f.level] + "]  " + f.title, { font: "F2", size: 10, after: 0 }); if (f.detail) D.text(f.detail, { size: 9.5, indent: 14, after: 6 }); else D.gap(6); });
