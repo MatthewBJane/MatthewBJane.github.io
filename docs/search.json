@@ -669,7 +669,7 @@
     "href": "image-overlap.html",
     "title": "Image Forensics Suite",
     "section": "",
-    "text": "Scientific images sometimes contain the same piece or band twice, a blot background that was used before or painted over, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, and pick a tab for what you want to check. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones Elisabeth Bik makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser."
+    "text": "A set of tools for checking the images in a scientific paper. Add one or more images, or the PDF of a paper, and pick a tab.\nEach finding is shown as an animation that you can pause, save as a PNG, or download as a GIF, in the style Elisabeth Bik uses to show image duplication. A finding is a reason to look closer and not proof of misconduct, since membranes are reprobed, lanes are rearranged with a note in the legend, and compression leaves marks of its own. Everything runs in your browser, so your files are never uploaded."
   },
   {
     "objectID": "image-overlap.html#reading-the-output",

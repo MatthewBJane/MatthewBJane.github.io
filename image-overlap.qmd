@@ -11,7 +11,15 @@ resources:
   - artifact-simulator/simulator.css
 ---
 
-Scientific images sometimes contain the same piece or band twice, a blot background that was used before or painted over, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, and pick a tab for what you want to check. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones [Elisabeth Bik](https://scienceintegritydigest.com) makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.
+A set of tools for checking the images in a scientific paper. Add one or more images, or the PDF of a paper, and pick a tab.
+
+- *Duplicates* finds a piece that appears twice, in one image or across several, even when the copy was flipped, rotated, resized, or stretched.
+- *Western blots* looks for backgrounds shared between blots, repeated bands, areas painted over with solid gray, and faint breaks in the background.
+- *Discontinuities* finds straight seams and edges where two pieces were joined or a patch was pasted in.
+- *Enhance* lets you move the black point, white point, and gamma yourself, to see what the other tabs see.
+- *AI detection* reads the labels that image generators and editors leave in a file.
+
+Each finding is shown as an animation that you can pause, save as a PNG, or download as a GIF, in the style [Elisabeth Bik](https://scienceintegritydigest.com) uses to show image duplication. A finding is a reason to look closer and not proof of misconduct, since membranes are reprobed, lanes are rearranged with a note in the legend, and compression leaves marks of its own. Everything runs in your browser, so your files are never uploaded.
 
 ```{=html}
 <link rel="stylesheet" href="artifact-simulator/simulator.css">

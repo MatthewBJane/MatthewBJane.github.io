@@ -316,6 +316,13 @@ window.MathJax = {
     <a class="dropdown-item" href="./posc-simulator.html">
  <span class="dropdown-text">POSC Simulator</span></a>
   </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-forensics" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Forensics</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-forensics">    
         <li>
     <a class="dropdown-item" href="./image-overlap.html">
  <span class="dropdown-text">Image Forensics Suite</span></a>
@@ -379,7 +386,15 @@ window.MathJax = {
 </header>
 
 
-<p>Scientific images sometimes contain the same piece or band twice, a blot background that was used before or painted over, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, and pick a tab for what you want to check. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.</p>
+<p>A set of tools for checking the images in a scientific paper. Add one or more images, or the PDF of a paper, and pick a tab.</p>
+<ul>
+<li><em>Duplicates</em> finds a piece that appears twice, in one image or across several, even when the copy was flipped, rotated, resized, or stretched.</li>
+<li><em>Western blots</em> looks for backgrounds shared between blots, repeated bands, areas painted over with solid gray, and faint breaks in the background.</li>
+<li><em>Discontinuities</em> finds straight seams and edges where two pieces were joined or a patch was pasted in.</li>
+<li><em>Enhance</em> lets you move the black point, white point, and gamma yourself, to see what the other tabs see.</li>
+<li><em>AI detection</em> reads the labels that image generators and editors leave in a file.</li>
+</ul>
+<p>Each finding is shown as an animation that you can pause, save as a PNG, or download as a GIF, in the style <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> uses to show image duplication. A finding is a reason to look closer and not proof of misconduct, since membranes are reprobed, lanes are rearranged with a note in the legend, and compression leaves marks of its own. Everything runs in your browser, so your files are never uploaded.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
 <link rel="stylesheet" href="image-overlap/overlap.css?v=c689a9c5">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
