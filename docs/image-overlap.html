@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, discontinuities, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.">
+<meta name="description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, blacked-out areas, discontinuities, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.">
 
 <title>Image Forensics Suite – Matthew B. Jané, PhD</title>
 <style>
@@ -94,14 +94,14 @@ window.MathJax = {
 
 <link rel="stylesheet" href="styles.css?v=b5f7572d">
 <meta property="og:title" content="Image Forensics Suite – Matthew B. Jané, PhD">
-<meta property="og:description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, discontinuities, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.">
+<meta property="og:description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, blacked-out areas, discontinuities, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.">
 <meta property="og:image" content="https://matthewbjane.com/images/social-card.png">
 <meta property="og:site_name" content="Matthew B. Jané, PhD">
 <meta property="og:locale" content="en_US">
 <meta property="og:image:height" content="630">
 <meta property="og:image:width" content="1200">
 <meta name="twitter:title" content="Image Forensics Suite – Matthew B. Jané, PhD">
-<meta name="twitter:description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, discontinuities, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.">
+<meta name="twitter:description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, blacked-out areas, discontinuities, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.">
 <meta name="twitter:image" content="https://matthewbjane.com/images/social-card.png">
 <meta name="twitter:creator" content="@MatthewBJane">
 <meta name="twitter:card" content="summary_large_image">
@@ -373,7 +373,7 @@ window.MathJax = {
 
 <div>
   <div class="description">
-    Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, discontinuities, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.
+    Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, blacked-out areas, discontinuities, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.
   </div>
 </div>
 
@@ -394,7 +394,7 @@ window.MathJax = {
 <ul>
 <li><em>Duplicates</em> finds a piece that appears twice, in one image or across several, even when the copy was flipped, rotated, resized, or stretched.</li>
 <li><em>Western blots</em> looks for backgrounds shared between blots, repeated bands, areas painted over with solid gray, and faint breaks in the background.</li>
-<li><em>Discontinuities</em> finds straight seams and edges where two pieces were joined or a patch was pasted in.</li>
+<li><em>Discontinuities</em> finds straight seams and edges where two pieces were joined or a patch was pasted in, and areas that were filled with flat gray or blacked out. It works on any kind of image.</li>
 <li><em>Enhance</em> lets you move the black point, white point, and gamma yourself, to see what the other tabs see.</li>
 <li><em>AI detection</em> reads the labels that image generators and editors leave in a file.</li>
 </ul>
@@ -455,6 +455,7 @@ window.MathJax = {
             <label><input type="radio" name="io-view" value="color">Color</label>
             <label><input type="radio" name="io-view" value="contours">Lines</label>
             <label><input type="radio" name="io-view" value="edges">Edges</label>
+            <label><input type="radio" name="io-view" value="noise">Noise</label>
           </div>
         </div>
         <div class="as-field io-cycles">
@@ -543,10 +544,10 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=395a295e"></script>
+<script src="image-overlap/engine.js?v=e9603695"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/provenance.js?v=97c7719d"></script>
-<script src="image-overlap/overlap.js?v=99032b7d"></script>
+<script src="image-overlap/provenance.js?v=f70cbf57"></script>
+<script src="image-overlap/overlap.js?v=a313bc42"></script>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
@@ -570,7 +571,7 @@ window.MathJax = {
 </section>
 <section id="western-blots" class="level2">
 <h2 class="anchored" data-anchor-id="western-blots">Western blots</h2>
-<p>This tab runs five checks on every image: shared backgrounds, repeated bands, painted areas, faint breaks in the background, and the seams described under <a href="#discontinuities">Discontinuities</a>.</p>
+<p>This tab runs these checks on every image: shared backgrounds, repeated bands, painted areas, faint breaks in the background, and the seams and blacked-out areas described under <a href="#discontinuities">Discontinuities</a>.</p>
 <section id="shared-backgrounds" class="level3">
 <h3 class="anchored" data-anchor-id="shared-backgrounds">Shared backgrounds</h3>
 <p>Two blots can have different bands and still share the same background. This is hard to see, because the background of a blot is usually a nearly even gray. It becomes visible when the black point is raised and the white point is lowered, which spreads those few grays over the full range from black to white.</p>
@@ -580,6 +581,7 @@ window.MathJax = {
 <li><em>Subtract</em>, <em>Overlay</em>, and <em>Color</em> work as they do for duplicates. Where the background is shared, the grain cancels to flat gray or stays still. Everywhere else it stays grainy or flickers.</li>
 <li><em>Background shared</em> is the percentage of the comparable background that matches. Bands, labels, and blank margins are left out.</li>
 <li><em>Above chance</em> compares the best alignment with all the other ways to place one image over the other. The app needs at least 7.5 standard deviations to report a match, and more for flipped or resized images.</li>
+<li><em>Offset</em> is shown when a patch of background appears twice in one image. It is how far the second copy lies from the first.</li>
 </ul>
 <p>A patch of background can also be copied within one image, for example to cover a band. The app reports a patch like this only when its grain matches almost exactly and the match disappears a few pixels away, because compression produces weaker repeats on its own.</p>
 <p>When several images share a background, the app links them into one group and shows just enough pairs to connect them. For images of different sizes, it compares the blot areas first, without the white margins, and then the whole pictures. It checks flipped, upside-down, and resized backgrounds, but not other rotations, and it skips the flipped ones when there are more than 12 images.</p>
@@ -598,7 +600,7 @@ window.MathJax = {
 <section id="painted-areas" class="level3">
 <h3 class="anchored" data-anchor-id="painted-areas">Painted areas</h3>
 <p>Unwanted bands or stains can be hidden under a box or brush stroke of solid gray. At normal contrast it blends in. But film and membranes always have some grain, and solid color has none, so every pixel in the painted area has exactly the same value. The app colors those areas cyan after tightening the levels, so you can compare the smooth part with the grain around it.</p>
-<p>An area is reported only if it is large, holds one exact value, and either runs directly into real grain or surrounds a soft-edged band. That leaves out blank paper, plain margins, and the solid bars in plots. Three other things can produce it:</p>
+<p>An area is reported only if it is large, holds one exact value, and either runs directly into real grain or surrounds a soft-edged band. That leaves out blank paper, plain margins, and the solid bars in plots. Lettering on a gray box in a diagram is told apart from bands by its thin strokes. The tiles give the size of the area, its exact value, and how much grain lies beside it. Three other things can produce it:</p>
 <ul>
 <li>Software that subtracts the background, or contrast that was pushed until faint grays became one value. The flat part then usually covers the whole background, and not a box or a brushed shape.</li>
 <li>Heavy JPEG compression, which flattens small blocks. Their values differ from block to block, so most of them are ruled out.</li>
@@ -610,7 +612,7 @@ window.MathJax = {
 <p>A patch pasted over the background, or a box painted in a gray that is close but not equal, leaves a straight edge where the background shifts by a few gray levels. The shift is too small to see until the contrast is raised. The app looks for straight horizontal and vertical lines where the background on one side is slightly but consistently lighter than on the other, and gives more weight to two lines that meet at a corner. The arrow follows the line in the animation, as it does for a seam.</p>
 <p>The same check runs in the Discontinuities tab. In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.</p>
 <p>A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge and breaks in very noisy backgrounds are missed.</p>
-<p>Paint that is blurred, textured, or copied from another part of the film will be missed, and so will pure black or white. If you box an area, the app reports any large flat fill inside it.</p>
+<p>Paint that is blurred, textured, brushed on in several close grays, or copied from another part of the film will be missed, and so will pure white. Compression also adds a little variation to a painted area, so in a small, heavily compressed image it may no longer hold one exact value. The <em>Noise</em> view in the <a href="#enhance">Enhance</a> tab shows such areas as dark patches. If you box an area, the app reports any large flat fill inside it.</p>
 </section>
 </section>
 <section id="discontinuities" class="level2">
@@ -624,6 +626,19 @@ window.MathJax = {
 <li>It doesn’t repeat at even spacing, as JPEG blocks and enlarged pixels do.</li>
 </ul>
 <p>Lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.</p>
+<p>The tiles give the position of each line in pixels, counted from the left or the top of the image, and for a faint break they say which side is lighter.</p>
+<section id="filled-areas" class="level3">
+<h3 class="anchored" data-anchor-id="filled-areas">Filled areas</h3>
+<p>The edge of a filled area is a discontinuity too, so this tab also runs the <a href="#painted-areas">painted-area check</a> on every image, whether or not it is a blot. A second check looks for blacked-out areas in dark images such as fluorescence micrographs.</p>
+<p>The background of a fluorescence image is dim, but it is rarely pure black, and it has grain. If someone draws a shape around the cells and fills everything outside it with black, the grain stops at a sharp edge, and every pixel past the edge is exactly zero. A background that the camera or a contrast setting clipped to black looks different. It fades out, so the pixels beside the black area are a scatter of zeros and near-zeros. The app follows the edge of each large pure-black area and counts the places where the background just outside is already at its full dim level, stays level farther out, and holds almost no zeros. The animation raises the contrast so that the dim background shows, then colors the black area cyan.</p>
+<p>Some sharp edges of this kind are ordinary, and the app leaves them out:</p>
+<ul>
+<li>The sides of a rectangle, as when panels sit on a black page or a picture was rotated or padded.</li>
+<li>An arc of a circle, which is the edge of the field of view in many microscopes.</li>
+<li>Edges made of small square steps, which heavy JPEG compression leaves in a dark background. A slanted edge that compression has turned into steps is kept only if nearly all of it is clean.</li>
+</ul>
+<p>When the background is only one or two levels above black, the app asks for more of the edge to be clean and says that the result is weak. A blacked-out area can be legitimate. Software that removes background by setting everything below a threshold to zero, or a mask applied to show one cell, leaves the same thing, so check the methods and the legend. A rectangle of black, a fill that was blurred at its edge, and a background that is itself pure black can’t be detected this way.</p>
+</section>
 </section>
 <section id="enhance" class="level2">
 <h2 class="anchored" data-anchor-id="enhance">Enhance</h2>
@@ -636,6 +651,7 @@ window.MathJax = {
 <li><em>Color</em> replaces the grays with a set of colors that repeats, so a difference of one or two grays becomes a change of color. Use more <em>cycles</em> for faint, even areas such as a background, and fewer for bands and other strong contrast.</li>
 <li><em>Lines</em> draws contours where the brightness crosses a level, like a topographic map. Two copies of a band have contours of the same shape even if one was made darker. A little <em>smoothing</em> keeps grain from breaking up the lines.</li>
 <li><em>Edges</em> shows how fast the brightness changes. Pasted boxes and splice lines can appear as thin, straight lines, and painted areas as black patches. Tighten the two points first, or use <em>Auto</em>, to see faint ones.</li>
+<li><em>Noise</em> shows how much grain each small area has, from black for none to white for the most. It doesn’t use the black and white points. A painted or smoothed area comes out darker than the film around it, and a patch pasted from another image, or saved at a different quality, is often lighter or darker than its surroundings. The rims of bands and letters are bright. <em>Smoothing</em> sets how wide an area each value is averaged over. JPEG compression removes more grain from smooth areas than from busy ones, and it works in 8-pixel squares, so compare areas of similar tone and expect a blocky look in compressed images.</li>
 </ul>
 <p><em>Equalize</em> spreads the grays between the two points so that each is used about equally. It can bring out erased spots inside very dark or very light areas.</p>
 <p>The <em>Color</em> overlay and these views follow the ideas in the free <a href="https://ori.hhs.gov/advanced-forensic-actions">Photoshop tools</a> from the U.S. Office of Research Integrity (ORI). They were written from scratch for this page, and ORI had no part in it. False color and strong contrast make harmless details look dramatic, so use them to decide where to look, and check anything you find against the original image.</p>
@@ -661,6 +677,7 @@ window.MathJax = {
 <section id="what-a-result-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-result-means">What a result means</h2>
 <p>A result shows that two pieces look the same, that an area has no grain, or that a line looks abrupt. It doesn’t show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.</p>
+<p>Images larger than 2,400 pixels on a side are reduced before they are checked, which softens fine grain and faint lines. Crop to the panel you care about to keep its original pixels.</p>
 <p>The app can be wrong in both directions. Ordinary images are sometimes flagged, so look at each result yourself. Finding nothing doesn’t mean that nothing was changed, either. The search can miss pieces that are very small (under about 40 pixels across), blurry, nearly blank, or heavily compressed. Use the highest-resolution version of a figure that you can get.</p>
 </section>
 <section id="how-it-works" class="level2">
@@ -669,6 +686,8 @@ window.MathJax = {
 <p>For backgrounds, the app removes bands, lettering, and lines, evens out the shading, and keeps only the fine grain. It then correlates the grain of the two images at every possible offset. Unrelated blots give similar low values everywhere. Two copies of one background give a single sharp peak. The outlines come from correlating the grain again in small patches at that offset.</p>
 <p>For repeated bands, it separates dark blobs from the background of each panel, drops letters and size marks, and fits one band onto the other with an affine transformation and one change of brightness and contrast. A second fit gives less weight to the parts that disagree, so that a copy with one edited corner still lines up.</p>
 <p>For painted areas, it looks for pixels whose 5 × 5 neighborhood holds a single value in all three color channels, and joins the ones that touch. It then checks what lies at the edge of each large area: real grain of about the same tone, or a band whose edge fades over several pixels.</p>
+<p>For blacked-out areas, it finds large connected areas where all three color channels are zero and walks their edges in 8-pixel steps. At each step it compares the pixels touching the edge, the pixels 3 to 5 away, and the pixels 9 to 13 away. It then checks whether the steps that pass lie along a rectangle, a circle, or rows and columns.</p>
+<p>For the <em>Noise</em> view, it takes each pixel minus its right-hand neighbor, minus the pixel below, plus the pixel diagonally below. That cancels smooth shading and straight edges and leaves the grain. The size of the result is capped, so that the rim of a band doesn’t swamp its surroundings, and averaged over a small window.</p>
 <p>For faint breaks, it averages the background along short stretches of each row and column and compares the two sides of every possible line. It keeps lines where the step is small, has the same sign along most of the length, and is sharp across one or two pixels.</p>
 <p>For AI detection, it reads the file’s bytes directly: the JUMBF boxes that hold a C2PA manifest (in JPEG APP11 segments, a PNG <code>caBX</code> chunk, or a WebP <code>C2PA</code> chunk), the XMP packet, the Exif tags, and PNG text chunks. The file never leaves your browser.</p>
 <p>For discontinuities, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column of a panel and keeps the lines that stand far above the rest. If a panel was enlarged, which blurs a seam, it is first shrunk to about its original resolution.</p>

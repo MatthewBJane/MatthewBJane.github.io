@@ -1162,7 +1162,7 @@ function OverlapEngine() {
       // other exact values of the same tone: many of them means compression, not paint
       parts.forEach(function (q) { if (q.key !== +key && Math.abs(q.tone - t) <= 8) { blocks += q.list.length; kinds[q.key] = (kinds[q.key] || 0) + q.list.length; } });
       var sd = same > 50 ? Math.sqrt(Math.max(0, sq / same - Math.pow(s / same, 2))) : 0;
-      var soft = softBands(g, m, w, h, t);
+      var soft = softBands(g, m, w, h, t, d);
       out.push({ film: all / (film || 1), bands: soft, tone: t, key: +key, area: area, big: big, same: same, solid: solid, rim: rim, all: all, blocks: blocks, kinds: Object.keys(kinds).filter(function (k) { return kinds[k] > 0.12 * area; }).length, sd: sd, mask: m });
     });
     // when someone boxes an area, a large flat fill is enough
@@ -1175,15 +1175,102 @@ function OverlapEngine() {
     for (i = 0; i < n; i++) if (all[i]) { total++; x = i % w; y = (i / w) | 0; if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x >= box[2]) box[2] = x + 1; if (y >= box[3]) box[3] = y + 1; }
     return { kind: "paint", mask: all, w: w, h: h, box: box, share: total / n, area: total, tones: out.map(function (q) { return q.tone; }), sd: out[0].same > 60 ? out[0].sd : 0 };
   }
+  /* ---------- blacked-out areas in a dark field ----------
+     The background of a fluorescence image is dim but rarely pure black, and it has grain. When someone
+     draws a shape around the cells and fills the rest with black, the grain stops at a sharp edge and
+     everything past it is exactly zero. A background that was clipped to black by the camera or by a
+     contrast setting fades into the zeros instead: the pixels beside them are scattered zeros and ones.
+     So the edge of each large pure-black area is walked in 8-pixel steps, and a step counts when the
+     ground just outside is already at its full dim level, stays level farther out, and holds almost no
+     zeros. Edges of a rectangle (panels on a black page, a rotated or padded picture), of a circle
+     (the field stop of a microscope), and of compression blocks are ordinary, so the area needs
+     enough steps that fit none of these. */
+  function blackout(p, only) {
+    var w = p.width, h = p.height, n = w * h, d = p.data, v = new Uint8Array(n), i, x, y, k, zeros = 0;
+    for (i = 0; i < n; i++) { v[i] = Math.max(d[4 * i], d[4 * i + 1], d[4 * i + 2]); if (!v[i]) zeros++; }
+    if (zeros < 0.004 * n || w < 60 || h < 60) return null;
+    if (only) { var ok = new Uint8Array(n); only.forEach(function (q) { for (y = Math.max(0, q[1] | 0); y < Math.min(h, q[3]); y++) for (x = Math.max(0, q[0] | 0); x < Math.min(w, q[2]); x++) ok[y * w + x] = 1; }); }
+    // large connected areas of exact black
+    var lab = new Int32Array(n), stack = new Int32Array(n), comps = [], least = Math.max(1200, 0.003 * n);
+    for (i = 0; i < n; i++) {
+      if (v[i] || lab[i] || (only && !ok[i])) continue;
+      var top = 0, id = comps.length + 1, c = { n: 0, x0: w, y0: h, x1: 0, y1: 0 }, at; stack[top++] = i; lab[i] = id;
+      while (top) { at = stack[--top]; c.n++; x = at % w; y = (at / w) | 0; if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+        if (x && !v[at - 1] && !lab[at - 1] && (!only || ok[at - 1])) { lab[at - 1] = id; stack[top++] = at - 1; } if (x < w - 1 && !v[at + 1] && !lab[at + 1] && (!only || ok[at + 1])) { lab[at + 1] = id; stack[top++] = at + 1; }
+        if (y && !v[at - w] && !lab[at - w] && (!only || ok[at - w])) { lab[at - w] = id; stack[top++] = at - w; } if (y < h - 1 && !v[at + w] && !lab[at + w] && (!only || ok[at + w])) { lab[at + w] = id; stack[top++] = at + w; } }
+      c.big = c.n >= least && Math.min(c.x1 - c.x0, c.y1 - c.y0) >= 16; comps.push(c);
+    }
+    if (!comps.some(function (c) { return c.big; })) return null;
+    var M = new Uint8Array(n); for (i = 0; i < n; i++) if (lab[i] && comps[lab[i] - 1].big) M[i] = 1;
+    var d1 = widen(M, w, h, 1), d2 = widen(M, w, h, 2), d4 = widen(M, w, h, 5), d7 = widen(M, w, h, 8), d11 = widen(M, w, h, 13);
+    // per 8 x 8 block: the edge pixels in it, and the ground at three distances from the edge
+    var B = 8, bw = Math.ceil(w / B), bh = Math.ceil(h / B), nb = bw * bh, E = new Float64Array(nb * 7), L = new Int32Array(nb), G = new Float64Array(nb * 8);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      i = y * w + x; var b = ((y / B) | 0) * bw + ((x / B) | 0), val = v[i];
+      if (M[i]) { if (x && y && x < w - 1 && y < h - 1 && !(M[i - 1] && M[i + 1] && M[i - w] && M[i + w])) { k = b * 7; E[k]++; E[k + 1] += x; E[k + 2] += y; E[k + 3] += x * x; E[k + 4] += y * y; E[k + 5] += x * y; L[b] = lab[i]; if (run(i, 1, w) || run(i, w, 1)) E[k + 6]++; } continue; }
+      k = b * 8;
+      if (d1[i]) { G[k]++; G[k + 1] += val; }                                   // touching the edge
+      else if (d4[i] && !d2[i]) { G[k + 2]++; G[k + 3] += val; G[k + 4] += val * val; if (!val) G[k + 5]++; }   // 3 to 5 pixels out
+      else if (d11[i] && !d7[i]) { G[k + 6]++; G[k + 7] += val; }                // 9 to 13 pixels out
+    }
+    // is this edge pixel part of a run of five along a row or a column? (o: step along the run, t: step across it)
+    function run(i, o, t) {
+      if (o === 1 ? (i % w < 2 || i % w > w - 3) : (i < 2 * w || i >= n - 2 * w)) return false;
+      for (var side = -1; side <= 1; side += 2) { for (var e = -2; e <= 2; e++) { var j = i + e * o; if (!M[j] || M[j + side * t]) break; } if (e > 2) return true; }
+      return false;
+    }
+    var S = new Float64Array(8), per = comps.map(function () { return { edge: 0, low: 0, px: 0, axis: 0, step: [], lvl: 0, sd: 0 }; });
+    for (var by = 0; by < bh; by++) for (var bx = 0; bx < bw; bx++) {
+      b = by * bw + bx; if (E[b * 7] < 5) continue;
+      S.fill(0); for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) { var X = bx + dx, Y = by + dy; if (X < 0 || Y < 0 || X >= bw || Y >= bh) continue; for (k = 0; k < 8; k++) S[k] += G[(Y * bw + X) * 8 + k]; }
+      if (S[2] < 16 || S[0] < 4) continue;
+      var q = per[L[b] - 1], m0 = S[1] / S[0], m1 = S[3] / S[2], sd = Math.sqrt(Math.max(0, S[4] / S[2] - m1 * m1)), zf = S[5] / S[2], m2 = S[6] >= 10 ? S[7] / S[6] : m1; if (m1 <= 48) q.edge++;      // edges against something bright, such as a cell or a dividing line, say nothing either way
+      // a clear step up to grainy ground, or a very low but perfectly clean one (compression can level a dim background to one or two values)
+      var clear = m1 >= 2.5 && m1 <= 48 && zf <= 0.12 && sd >= 0.35 && sd <= 0.6 * m1 + 2 && m0 >= 0.5 * m1 && m2 <= 1.3 * m1 + 1.5 && m2 >= 0.6 * m1;
+      var low = !clear && m1 >= 0.95 && m1 < 2.5 && zf <= 0.02 && sd <= 0.6 && m0 >= 0.8 && m2 <= m1 + 0.8 && m2 >= m1 - 0.3;
+      if (!clear && !low) continue;
+      if (low) q.low++;
+      var c0 = E[b * 7], mx = E[b * 7 + 1] / c0, my = E[b * 7 + 2] / c0, sxx = E[b * 7 + 3] / c0 - mx * mx, syy = E[b * 7 + 4] / c0 - my * my, sxy = E[b * 7 + 5] / c0 - mx * my; q.px += c0; q.axis += E[b * 7 + 6];
+      q.step.push([mx, my, 0.5 * Math.atan2(2 * sxy, sxx - syy) * 180 / Math.PI]); q.lvl += m1; q.sd += sd;
+    }
+    var keep = [], lvl = 0, sds = 0, cnt = 0;
+    comps.forEach(function (c, ci) {
+      var q = per[ci], P = q.step, m = P.length; if (!c.big || m < 22 || m < 0.25 * q.edge) return;
+      if (q.low > 0.5 * m && (m < 60 || m < 0.5 * q.edge)) return;        // the weaker kind of step has to make up most of the edge
+      // mostly runs along rows and columns: a box, or the square blocks that compression leaves in a dark background
+      // Heavy compression also turns a slanted edge into stairs, so a partly stepped edge still counts when nearly all of it is clean.
+      if (q.axis > 0.75 * q.px || (q.axis > 0.5 * q.px && (m < 90 || m < 0.7 * q.edge))) return;
+      // sides of one rectangle: every direction is one of two at right angles
+      var hist = new Float64Array(30), best = 0; P.forEach(function (t) { hist[Math.floor((((t[2] % 90) + 90) % 90) / 3)]++; });
+      for (k = 0; k < 30; k++) best = Math.max(best, hist[(k + 29) % 30] + hist[k] + hist[(k + 1) % 30] + 0.5 * (hist[(k + 28) % 30] + hist[(k + 2) % 30]));
+      if (best >= 0.8 * m) return;
+      // an arc of one circle
+      var sx = 0, sy = 0; P.forEach(function (t) { sx += t[0] / m; sy += t[1] / m; });
+      var A = new Float64Array(12); P.forEach(function (t) { var u = t[0] - sx, z = t[1] - sy, r = [u, z, 1], f = u * u + z * z; for (var a = 0; a < 3; a++) { for (var e = 0; e < 3; e++) A[a * 4 + e] += r[a] * r[e]; A[a * 4 + 3] += r[a] * f; } });
+      var cir = solve(A, 3);
+      if (cir) { var cx = cir[0] / 2, cy = cir[1] / 2, R = Math.sqrt(Math.max(0, cir[2] + cx * cx + cy * cy)), res = 0; P.forEach(function (t) { var e = Math.hypot(t[0] - sx - cx, t[1] - sy - cy) - R; res += e * e / m; }); if (R < 4 * Math.max(w, h) && Math.sqrt(res) < Math.max(2.5, 0.012 * R)) return; }
+      keep.push(ci + 1); lvl += q.lvl; sds += q.sd; cnt += m;
+    });
+    if (!keep.length) return null;
+    var mask = new Uint8Array(n), box = [w, h, 0, 0], total = 0;
+    for (i = 0; i < n; i++) if (lab[i] && keep.indexOf(lab[i]) >= 0) { mask[i] = 1; total++; x = i % w; y = (i / w) | 0; if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x >= box[2]) box[2] = x + 1; if (y >= box[3]) box[3] = y + 1; }
+    return { kind: "paint", dark: true, mask: mask, w: w, h: h, box: box, share: total / n, area: total, tones: [0], sd: sds / cnt, level: lvl / cnt, steps: cnt, low: keep.some(function (id) { return per[id - 1].low > 0.5 * per[id - 1].step.length; }) };
+  }
   // soft-edged dark bands that sit inside the flat area; print has hard edges
-  function softBands(g, m, w, h, t) {
+  function softBands(g, m, w, h, t, rgb) {
     var n = w * h, dark = new Uint8Array(n), i, x, y, seen = new Uint8Array(n), hits = []; for (i = 0; i < n; i++) dark[i] = g[i] < t - 45 ? 1 : 0; dark = opened(dark, w, h, 1);
     for (i = 0; i < n; i++) {
       if (!dark[i] || seen[i]) continue;
-      var st = [i], c = [w, h, 0, 0], low = 255, k = 0; seen[i] = 1;
-      while (st.length) { var u = st.pop(); k++; x = u % w; y = (u / w) | 0; if (g[u] < low) low = g[u]; if (x < c[0]) c[0] = x; if (y < c[1]) c[1] = y; if (x > c[2]) c[2] = x; if (y > c[3]) c[3] = y;
+      var st = [i], c = [w, h, 0, 0], low = 255, k = 0, hue = 0; seen[i] = 1;
+      while (st.length) { var u = st.pop(); k++; x = u % w; y = (u / w) | 0; if (g[u] < low) low = g[u]; hue += Math.max(rgb[4 * u], rgb[4 * u + 1], rgb[4 * u + 2]) - Math.min(rgb[4 * u], rgb[4 * u + 1], rgb[4 * u + 2]); if (x < c[0]) c[0] = x; if (y < c[1]) c[1] = y; if (x > c[2]) c[2] = x; if (y > c[3]) c[3] = y;
         if (x && dark[u - 1] && !seen[u - 1]) { seen[u - 1] = 1; st.push(u - 1); } if (x < w - 1 && dark[u + 1] && !seen[u + 1]) { seen[u + 1] = 1; st.push(u + 1); } if (y && dark[u - w] && !seen[u - w]) { seen[u - w] = 1; st.push(u - w); } if (y < h - 1 && dark[u + w] && !seen[u + w]) { seen[u + w] = 1; st.push(u + w); } }
       var bw = c[2] - c[0] + 1, bh = c[3] - c[1] + 1; if (k < 45 || bw < 12 || bh < 4 || bw > 0.6 * w && bw > 400 || k < 0.4 * bw * bh) continue;
+      if (bw > 14 * bh || (bw < 1.15 * bh && bw < 0.012 * w) || k < 60 || hue > 18 * k) continue;          // a ruled line, a small letter, a tick, or a colored shape in a diagram
+      // letters are thin strokes, bands are solid: how deep is the darkest part, compared with its height?
+      var dt = new Float32Array(bw * bh), deep = 0, X, Y, j;
+      for (Y = 0; Y < bh; Y++) for (X = 0; X < bw; X++) { j = Y * bw + X; dt[j] = dark[(Y + c[1]) * w + X + c[0]] ? 1 + Math.min(X ? dt[j - 1] : 0, Y ? dt[j - bw] : 0, X && Y ? dt[j - bw - 1] : 0, Y && X < bw - 1 ? dt[j - bw + 1] : 0) : 0; }
+      for (Y = bh - 1; Y >= 0; Y--) for (X = bw - 1; X >= 0; X--) { j = Y * bw + X; if (!dt[j]) continue; dt[j] = Math.min(dt[j], 1 + Math.min(X < bw - 1 ? dt[j + 1] : 0, Y < bh - 1 ? dt[j + bw] : 0, X < bw - 1 && Y < bh - 1 ? dt[j + bw + 1] : 0, Y < bh - 1 && X ? dt[j + bw - 1] : 0)); if (dt[j] > deep) deep = dt[j]; }
+      if (2 * deep < 0.45 * Math.min(bw, bh)) continue;
       // columns through the band: how many pixels does the edge take, and does it end in flat gray?
       var full = t - low, tries = 0, wide = 0, ends = 0;
       for (x = c[0] + Math.round(bw * 0.2); x <= c[0] + bw * 0.8; x += Math.max(1, bw >> 4)) [-1, 1].forEach(function (s) {
@@ -1455,31 +1542,35 @@ function OverlapEngine() {
     say = say || function () {};
     var N = job.pics.length, boxes = job.boxes || [], out = [], pre = [];
     if (job.mode === "blots") {          // everything that applies to a blot, one after the other
-      var got = [], sub = function (mode) { return run({ pics: job.pics, boxes: boxes, mode: mode }, function (t, m) { if (m) say(null, got.concat(m)); else say(t); }); };
+      var got = [], sub = function (mode) { return run({ pics: job.pics, boxes: boxes, mode: mode, from: "blots" }, function (t, m) { if (m) say(null, got.concat(m)); else say(t); }); };
       var bg = backgrounds(job, function (t, m) { say(t, m); }); got = bg.matches.slice(); got = got.concat(repeats(job, say)); say(null, got);
       job.pics.forEach(function (p, i) {
         var mine = boxes.filter(function (b) { return b.pic === i; }); if (boxes.length && !mine.length) return;
         say("Looking for painted areas" + (N > 1 ? " in picture " + (i + 1) + " of " + N : ""));
-        var q = painted(p, mine.length ? mine.map(function (b) { return b.box; }) : null); if (q) { q.pic = i; got.push(q); say(null, got); }
+        var only = mine.length ? mine.map(function (b) { return b.box; }) : null, q = painted(p, only); if (q) { q.pic = i; got.push(q); say(null, got); }
+        q = blackout(p, only); if (q) { q.pic = i; got.push(q); say(null, got); }
       });
       var sm = sub("splices").matches;
       return { matches: got.concat(sm), blank: bg.blank };
     }
     if (job.mode === "backgrounds") return backgrounds(job, say);
     if (job.mode === "splices") {
+      var fills = [];
       job.pics.forEach(function (p, i) {
         var mine = boxes.filter(function (b) { return b.pic === i; });
         if (boxes.length && !mine.length) return;
         say("Looking for seams" + (N > 1 ? " in picture " + (i + 1) + " of " + N : ""));
         var g = toGray(p), sm = splices(g, mine.map(function (b) { return b.box; })).slice(0, 10), m = mine.length ? null : panels(g);
         sm.forEach(function (s) { s.pic = i; out.push(s); });
+        // areas filled with one flat gray, or blacked out in a dark field: their edges are discontinuities too
+        if (job.from !== "blots") [painted(p, mine.length ? mine.map(function (b) { return b.box; }) : null), blackout(p, mine.length ? mine.map(function (b) { return b.box; }) : null)].forEach(function (q) { if (q) { q.pic = i; q.score = 1e9; fills.push(q); } });
         // faint breaks: edges of pasted or painted patches, too weak for the seam check
         Breaks.find(g, mine.length ? mine.map(function (b) { return b.box; }) : m && m.boxes, p).slice(0, 4).forEach(function (q) {
           if (!sm.some(function (s) { return s.turned === q.turned && Math.abs(s.at - q.at) < 8; })) { q.pic = i; out.push(q); }
         });
       });
       out.sort(function (p, q) { return q.score - p.score; });
-      return { matches: out.slice(0, 24) };
+      return { matches: fills.concat(out.slice(0, 24)) };
     }
     function prep(i) {
       if (pre[i]) return pre[i];

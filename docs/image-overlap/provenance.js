@@ -37,6 +37,7 @@ var Provenance = (function () {
   /* ---------- JUMBF boxes ---------- */
   function boxes(b, from, to, out, path) {
     var p = from, guard = 0;
+    if (path.length > 24) return out;                    // boxes nested deeper than any real manifest
     while (p + 8 <= to && guard++ < 4000) {
       var n = u32(b, p), t = ascii(b, p + 4, 4), h = 8; if (n === 1) { n = u32(b, p + 8) * 4294967296 + u32(b, p + 12); h = 16; } else if (n === 0) n = to - p;
       if (n < h || p + n > to) break;
@@ -105,14 +106,20 @@ var Provenance = (function () {
   /* ---------- containers ---------- */
   async function inflate(b) {
     if (typeof DecompressionStream === "undefined") return null;
-    try { var s = new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate")); return new Uint8Array(await new Response(s).arrayBuffer()); } catch (e) { return null; }
+    // read in pieces and stop at 8 MB, so a few bytes that unpack to gigabytes can't fill the memory
+    try {
+      var r = new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate")).getReader(), parts = [], n = 0, q;
+      for (;;) { q = await r.read(); if (q.done) break; parts.push(q.value); n += q.value.length; if (n > 8388608) { try { r.cancel(); } catch (e) {} break; } }
+      return join(parts);
+    } catch (e) { return null; }
   }
   function jpeg(b, R) {
     var p = 2, jumb = {}, xmp = [];
     while (p + 4 <= b.length && b[p] === 0xff) {
       var m = b[p + 1]; if (m === 0xda || m === 0xd9) break; if (m >= 0xd0 && m <= 0xd7) { p += 2; continue; }
       var n = u16(b, p + 2), d = b.subarray(p + 4, p + 2 + n);
-      if (m === 0xe1 && ascii(d, 0, 6) === "Exif\0\0") exif(d.subarray(6), R);
+      if (n < 2) break;                                  // not a real segment
+      if (m === 0xe1 && ascii(d, 0, 6) === "Exif\0\0") { try { exif(d.subarray(6), R); } catch (e) {} }      // a broken Exif block should not hide what follows it
       else if (m === 0xe1 && ascii(d, 0, 29) === "http://ns.adobe.com/xap/1.0/\0") xmp.push(d.subarray(29));
       else if (m === 0xe1 && ascii(d, 0, 35) === "http://ns.adobe.com/xmp/extension/\0") xmp.push(d.subarray(75));
       else if (m === 0xeb && ascii(d, 0, 2) === "JP") { var en = u16(d, 2), z = u32(d, 4), skip = z > 1 ? (u32(d, 8) === 1 ? 16 : 8) : 0; (jumb[en] = jumb[en] || []).push({ z: z, d: d.subarray(8 + skip) }); }
@@ -133,8 +140,8 @@ var Provenance = (function () {
         i = d.indexOf(0); k = ascii(d, 0, i); var packed = d[i + 1], j = d.indexOf(0, i + 3); j = d.indexOf(0, j + 1); var body = d.subarray(j + 1); if (packed) body = await inflate(body);
         if (body) { if (k === "XML:com.adobe.xmp") R.xmp = utf8(body); else R.text.push([k, utf8(body)]); }
       }
-      else if (t === "eXIf") exif(d, R);
-      else if (t === "caBX") c2pa(d, R);
+      else if (t === "eXIf") { try { exif(d, R); } catch (e) {} }
+      else if (t === "caBX") { try { c2pa(d, R); } catch (e) {} }
       else if (t === "IEND") break;
       p += 12 + n;
     }
@@ -143,16 +150,22 @@ var Provenance = (function () {
     var p = 12;
     while (p + 8 <= b.length) {
       var t = ascii(b, p, 4), n = u32(b, p + 4, true), d = b.subarray(p + 8, p + 8 + n);
-      if (t === "EXIF") exif(ascii(d, 0, 6) === "Exif\0\0" ? d.subarray(6) : d, R); else if (t === "XMP ") R.xmp = utf8(d); else if (t === "C2PA") c2pa(d, R);
+      try { if (t === "EXIF") exif(ascii(d, 0, 6) === "Exif\0\0" ? d.subarray(6) : d, R); else if (t === "XMP ") R.xmp = utf8(d); else if (t === "C2PA") c2pa(d, R); } catch (e) {}
       p += 8 + n + (n & 1);
     }
   }
   // any other file: find the pieces by their signatures
   function loose(b, R) {
-    var s = ascii(b, 0, Math.min(b.length, 40e6)), i = s.indexOf("<x:xmpmeta"), j;
-    if (i >= 0 && !R.xmp) { j = s.indexOf("</x:xmpmeta>", i); if (j > i) R.xmp = utf8(b.subarray(i, j + 12)); }
-    if (!R.c2pa) { i = s.indexOf("jumb"); while (i >= 4 && !R.c2pa) { var n = u32(b, i - 4); if (n > 16 && i - 4 + n <= b.length && ascii(b, i + 8, 4) === "jumd") c2pa(b.subarray(i - 4, i - 4 + n), R); i = s.indexOf("jumb", i + 4); } }
-    if (!R.c2pa && /c2pa[:.]manifest|c2pa\.claim/.test(s)) R.c2paRaw = true;
+    if (b.length > 40e6) b = b.subarray(0, 40e6);
+    var i = find(b, "<x:xmpmeta", 0), j, tries = 0;
+    if (i >= 0 && !R.xmp) { j = find(b, "</x:xmpmeta>", i); if (j > i) R.xmp = utf8(b.subarray(i, Math.min(j + 12, i + 4e6))); }
+    if (!R.c2pa) { i = find(b, "jumb", 0); while (i >= 0 && !R.c2pa && tries++ < 200) { if (i >= 4) { var n = u32(b, i - 4); if (n > 16 && i - 4 + n <= b.length && ascii(b, i + 8, 4) === "jumd") { try { c2pa(b.subarray(i - 4, i - 4 + n), R); } catch (e) {} } } i = find(b, "jumb", i + 4); } }
+    if (!R.c2pa) for (i = find(b, "c2pa", 0), tries = 0; i >= 0 && tries++ < 2000; i = find(b, "c2pa", i + 4)) if (/^c2pa(?:[:.]manifest|\.claim)/.test(ascii(b, i, 13))) { R.c2paRaw = true; break; }
+  }
+  // where a short piece of text first appears in the bytes, without turning the whole file into a string
+  function find(b, s, from) {
+    var c = s.charCodeAt(0), n = s.length, i = from, k;
+    for (;;) { i = b.indexOf(c, i); if (i < 0 || i + n > b.length) return -1; for (k = 1; k < n && b[i + k] === s.charCodeAt(k); k++); if (k === n) return i; i++; }
   }
   function svg(b, R) {
     var s = utf8(b), m = /<c2pa:manifest[^>]*>([A-Za-z0-9+\/=\s]+)<\/c2pa:manifest>/.exec(s);
