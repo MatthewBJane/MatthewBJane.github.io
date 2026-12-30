@@ -221,7 +221,9 @@ An area is reported only if it is large, holds one exact value, and either runs 
 
 A patch pasted over the background, or a box painted in a gray that is close but not equal, leaves a straight edge where the background shifts by a few gray levels. The shift is too small to see until the contrast is raised. The app looks for straight horizontal and vertical lines where the background on one side is slightly but consistently lighter than on the other, and gives more weight to two lines that meet at a corner. The arrow follows the line in the animation, as it does for a seam.
 
-A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, so a break tells you where to look and not what happened. Breaks with a gradual edge and breaks in very noisy backgrounds are missed.
+The same check runs in the Splices tab. In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.
+
+A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge and breaks in very noisy backgrounds are missed.
 
 Paint that is blurred, textured, or copied from another part of the film will be missed, and so will pure black or white. If you box an area, the app reports any large flat fill inside it.
 

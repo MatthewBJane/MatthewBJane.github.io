@@ -280,8 +280,9 @@
       tiles = [["Seam", m.turned ? "Horizontal" : "Vertical"], ["Length", Math.round(m.to - m.from) + " px"], ["Share of panel", Math.round(100 * Math.min(1, m.full)) + "%"]];
       text = "The arrow follows a straight " + (m.turned ? "horizontal" : "vertical") + " line where the pixels on either side don't continue into each other" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ".";
       if (m.faint) {
-        tiles = [["Faint break", m.turned ? "Horizontal" : "Vertical"], ["Length", Math.round(m.to - m.from) + " px"], ["Step", "about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + " gray levels"]];
+        tiles = [["Faint break", m.turned ? "Horizontal" : "Vertical"], ["Length", Math.round(m.to - m.from) + " px"], ["Step", "about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + (m.dark ? " levels" : " gray levels")]];
         text = "The arrow follows a faint straight " + (m.turned ? "horizontal" : "vertical") + " line where the background shifts by about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + " gray levels" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ". It shows only with the contrast raised. The edge of a pasted or painted patch looks like this, and so does a membrane that was cut.";
+        if (m.dark) text = "The arrow follows a straight " + (m.turned ? "horizontal" : "vertical") + " line in a nearly black field where the brightest color channel shifts by about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + " levels" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ". It shows only when the white point is lowered a long way. The edge of a pasted patch looks like this, and so does the edge of a tile in a stitched image.";
       }
     } else if (what === "band") {
       tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Outline that matches", Math.round(100 * m.outline) + "%"], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Resized", Math.abs(h.scale - 1) < 0.03 ? "No" : Math.round(h.scale * 100) + "%"]];
@@ -472,9 +473,9 @@
     var g = A.c.getContext("2d", { willReadFrequently: true }), r = 26, b = m.turned ? [m.from, m.at - r, len, 2 * r] : [m.at - r, m.from, 2 * r, len];
     b[0] = Math.max(0, b[0]); b[1] = Math.max(0, b[1]); b[2] = Math.min(b[2], A.w - b[0]); b[3] = Math.min(b[3], A.h - b[1]);
     var d = g.getImageData(b[0], b[1], Math.max(1, b[2]), Math.max(1, b[3])).data, v = [], i;
-    for (i = 0; i < d.length; i += 4) v.push((d[i] + d[i + 1] + d[i + 2]) / 3);
+    for (i = 0; i < d.length; i += 4) v.push(m.dark ? Math.max(d[i], d[i + 1], d[i + 2]) : (d[i] + d[i + 1] + d[i + 2]) / 3);   // a dark field: the brightest channel
     v.sort(function (p, q) { return p - q; });
-    var lo = v[Math.floor(v.length * 0.15)], hi = v[Math.floor(v.length * 0.85)], c = (lo + hi) / 2, half = Math.max(m.faint ? 4 : 9, (hi - lo) * 0.9), k = 127 / half;
+    var lo = v[Math.floor(v.length * 0.15)], hi = v[Math.floor(v.length * 0.85)], c = (lo + hi) / 2, half = Math.max(m.dark ? 3 : m.faint ? 4 : 9, (hi - lo) * 0.9), k = 127 / half;
     var x0 = Math.max(0, Math.floor(S.near[0])), y0 = Math.max(0, Math.floor(S.near[1])), x1 = Math.min(A.w, Math.ceil(S.near[2])), y1 = Math.min(A.h, Math.ceil(S.near[3]));
     var im = g.getImageData(x0, y0, x1 - x0, y1 - y0);
     for (i = 0; i < im.data.length; i++) if ((i & 3) !== 3) im.data[i] = 128 + (im.data[i] - c) * k;

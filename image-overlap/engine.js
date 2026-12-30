@@ -1229,8 +1229,8 @@ function OverlapEngine() {
       var best=null,cur=null,gap=0;
       for(x=0;x<=w;x++){i=y*w+x;var ok=x<w&&V[i]&&V[i-3*w]&&V[i+3*w]&&Math.abs(T[i])>P.k*sd&&Math.abs(T[i])>P.crisp*Math.max(Math.abs(T[i-3*w]),Math.abs(T[i+3*w]));var sg=ok?(T[i]>0?1:-1):0;
         if(ok&&cur&&cur.sg===sg){cur.to=x;cur.sum+=Math.abs(T[i]);cur.n++;gap=0}
-        else if(ok){if(cur&&(!best||cur.n>best.n))best=cur;cur={from:x,to:x,sum:Math.abs(T[i]),n:1,sg:sg};gap=0}
-        else if(cur){gap++;if(gap>P.gap||x===w){if(!best||cur.n>best.n)best=cur;cur=null}}}
+        else if(ok){if(cur&&(!best||cur.n>best.n))best=cur;if(cur&&cur.n>=6&&cur.n<P.min)out.bits=(out.bits||0)+1;cur={from:x,to:x,sum:Math.abs(T[i]),n:1,sg:sg};gap=0}
+        else if(cur){gap++;if(gap>P.gap||x===w){if(!best||cur.n>best.n)best=cur;if(cur.n>=6&&cur.n<P.min)out.bits=(out.bits||0)+1;cur=null}}}
       if(cur&&(!best||cur.n>best.n))best=cur;
       if(best&&best.n>=Math.max(P.min,P.share*w)&&best.n>=0.7*(best.to-best.from+1)){
         // a real step: the level stays different well away from the line
@@ -1244,23 +1244,32 @@ function OverlapEngine() {
     var lines=keep.filter(function(q){return!keep.some(function(k){return k!==q&&Math.abs(Math.abs(k.y-q.y)%8)<1&&Math.abs(k.y-q.y)<=32&&k.n>0.4*q.n&&Math.min(k.to,q.to)-Math.max(k.from,q.from)>0.4*q.n})});
     if(lines.length>P.most)return;
     lines.forEach(function(q){var o={turned:turned,at:(turned?oy:ox)+q.y+0.5,from:(turned?ox:oy)+q.from,to:(turned?ox:oy)+q.to+1,score:q.score,full:q.n/w,strength:q.amp/q.sd,amp:q.amp,step:q.step,faint:true};out.push(o)})}
-    function find(g, boxes) {
+    // pic: the color picture. In a nearly black field (fluorescence) the steps are under one gray level, so the
+    // brightest channel is lifted first, as raising the white point would do
+    function find(g, boxes, pic) {
       var P = { edge: 22, grow: 3, rows: 3, along: 6, floor: 0.25, k: 2.6, crisp: 2.2, gap: 14, min: 28, share: 0.08, far: 7, hold: 0.45, most: 40 }, out = [];
       (boxes && boxes.length ? boxes : [[0, 0, g.w, g.h]]).forEach(function (b) {
         var x0 = Math.max(0, b[0] | 0), y0 = Math.max(0, b[1] | 0), w = Math.min(g.w, b[2]) - x0, h = Math.min(g.h, b[3]) - y0, got = [], x, y; if (w < 60 || h < 60) return;
-        var d = new Float32Array(w * h), t = new Float32Array(w * h); for (y = 0; y < h; y++) for (x = 0; x < w; x++) d[y * w + x] = t[x * h + y] = g.d[(y + y0) * g.w + x + x0];
+        var d = new Float32Array(w * h), t = new Float32Array(w * h), u = [], G = 1, i, v; for (y = 0; y < h; y++) for (x = 0; x < w; x++) d[y * w + x] = t[x * h + y] = g.d[(y + y0) * g.w + x + x0];
+        for (i = 0; i < d.length; i += 11) u.push(d[i]); u.sort(function (p, q) { return p - q; });
+        if (pic && u[u.length >> 1] < 20) {
+          G = DARK; for (y = 0; y < h; y++) for (x = 0; x < w; x++) { i = ((y + y0) * g.w + x + x0) * 4; v = Math.min(255, 12 + G * Math.max(pic.data[i], pic.data[i + 1], pic.data[i + 2])); d[y * w + x] = t[x * h + y] = v; }
+        }
         one(d, w, h, got, 1, x0, y0, P); one(t, h, w, got, 0, x0, y0, P);
         // strong lines are for the seam check. Here: long faint lines, or shorter ones that meet at a corner, as the sides of a pasted box do
-        got = got.filter(function (q) { return q.amp >= 1.2 && q.amp <= 5; });
+        var bits = (got.bits || 0) / (w + h); got = got.filter(function (q) { return G > 1 ? q.amp >= 1 && q.amp <= 5 * G : q.amp >= 1.2 && q.amp <= 5; });
         var keep = got.filter(function (q) {
           var len = q.to - q.from;
           return (q.full >= 0.28 && len >= 40) || (len >= 90 && q.strength >= 5) || got.some(function (o) { return o.turned !== q.turned && Math.min(Math.abs(o.at - q.from), Math.abs(o.at - q.to)) <= 7 && Math.min(Math.abs(q.at - o.from), Math.abs(q.at - o.to)) <= 7; });
         });
-        if (keep.length <= 4) keep.forEach(function (q) { q.box = [x0, y0, x0 + w, y0 + h]; out.push(q); });
+        // in a dark field, compression leaves short steps of its own. Keep long lines that stop inside the field, as a pasted box does
+        if (G > 1) keep = got.filter(function (q) { var len = q.to - q.from; return len >= 200 && q.full <= 0.6 && Math.abs(q.step) >= 0.8 * q.amp; });
+        if (keep.length <= (G > 1 ? 6 : 4)) keep.forEach(function (q) { q.box = [x0, y0, x0 + w, y0 + h]; if (G > 1) { q.dark = G; q.amp /= G; q.step /= G; q.bits = bits; } out.push(q); });
       });
       return out.sort(function (p, q) { return q.score - p.score; });
     }
-    return { find: find };
+    var DARK = 4;
+    return { find: find, set: function (v) { DARK = v; } };
   })();
 
   /* ---------- repeated bands ----------
@@ -1454,13 +1463,6 @@ function OverlapEngine() {
         var q = painted(p, mine.length ? mine.map(function (b) { return b.box; }) : null); if (q) { q.pic = i; got.push(q); say(null, got); }
       });
       var sm = sub("splices").matches;
-      job.pics.forEach(function (p, i) {
-        var mine = boxes.filter(function (b) { return b.pic === i; }); if (boxes.length && !mine.length) return;
-        var g = toGray(p), m = panels(g);
-        Breaks.find(g, mine.length ? mine.map(function (b) { return b.box; }) : m && m.boxes).slice(0, 4).forEach(function (q) {
-          if (!sm.some(function (s) { return s.pic === i && s.turned === q.turned && Math.abs(s.at - q.at) < 8; })) { q.pic = i; sm.push(q); }
-        });
-      });
       return { matches: got.concat(sm), blank: bg.blank };
     }
     if (job.mode === "backgrounds") return backgrounds(job, say);
@@ -1469,7 +1471,12 @@ function OverlapEngine() {
         var mine = boxes.filter(function (b) { return b.pic === i; });
         if (boxes.length && !mine.length) return;
         say("Looking for seams" + (N > 1 ? " in picture " + (i + 1) + " of " + N : ""));
-        splices(toGray(p), mine.map(function (b) { return b.box; })).slice(0, 10).forEach(function (s) { s.pic = i; out.push(s); });
+        var g = toGray(p), sm = splices(g, mine.map(function (b) { return b.box; })).slice(0, 10), m = mine.length ? null : panels(g);
+        sm.forEach(function (s) { s.pic = i; out.push(s); });
+        // faint breaks: edges of pasted or painted patches, too weak for the seam check
+        Breaks.find(g, mine.length ? mine.map(function (b) { return b.box; }) : m && m.boxes, p).slice(0, 4).forEach(function (q) {
+          if (!sm.some(function (s) { return s.turned === q.turned && Math.abs(s.at - q.at) < 8; })) { q.pic = i; out.push(q); }
+        });
       });
       out.sort(function (p, q) { return q.score - p.score; });
       return { matches: out.slice(0, 24) };
