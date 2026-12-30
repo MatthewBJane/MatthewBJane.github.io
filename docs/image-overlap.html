@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one.">
+<meta name="description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, splice lines, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.">
 
 <title>Image Forensics Suite – Matthew B. Jané, PhD</title>
 <style>
@@ -94,14 +94,14 @@ window.MathJax = {
 
 <link rel="stylesheet" href="styles.css?v=24dcff9c">
 <meta property="og:title" content="Image Forensics Suite – Matthew B. Jané, PhD">
-<meta property="og:description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one.">
+<meta property="og:description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, splice lines, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.">
 <meta property="og:image" content="https://matthewbjane.com/images/social-card.png">
 <meta property="og:site_name" content="Matthew B. Jané, PhD">
 <meta property="og:locale" content="en_US">
 <meta property="og:image:height" content="630">
 <meta property="og:image:width" content="1200">
 <meta name="twitter:title" content="Image Forensics Suite – Matthew B. Jané, PhD">
-<meta name="twitter:description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one.">
+<meta name="twitter:description" content="Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, splice lines, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.">
 <meta name="twitter:image" content="https://matthewbjane.com/images/social-card.png">
 <meta name="twitter:creator" content="@MatthewBJane">
 <meta name="twitter:card" content="summary_large_image">
@@ -362,7 +362,7 @@ window.MathJax = {
 
 <div>
   <div class="description">
-    Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one.
+    Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, splice lines, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding.
   </div>
 </div>
 
@@ -381,13 +381,14 @@ window.MathJax = {
 
 <p>Scientific images sometimes contain the same piece or band twice, a blot background that was used before or painted over, or a straight seam where two pieces were joined. Add one or more images, or a PDF of a paper, and pick a tab for what you want to check. Duplicated pieces can be flipped, rotated, resized, or stretched. The GIFs are modeled on the ones <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> makes to show image duplication. Your files are not uploaded anywhere, because the search runs in your browser.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="image-overlap/overlap.css?v=5aeb2a93">
+<link rel="stylesheet" href="image-overlap/overlap.css?v=c689a9c5">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
   <div class="as-tabs" role="tablist" aria-label="What to look for">
     <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
     <button type="button" role="tab" class="as-tab" data-tab="blots" aria-selected="false">Western blots</button>
     <button type="button" role="tab" class="as-tab" data-tab="splices" aria-selected="false">Splices</button>
     <button type="button" role="tab" class="as-tab" data-tab="levels" aria-selected="false">Enhance</button>
+    <button type="button" role="tab" class="as-tab" data-tab="source" aria-selected="false">AI labels</button>
   </div>
   <div class="as-body">
     <div class="as-controls">
@@ -407,6 +408,9 @@ window.MathJax = {
       </div>
       <div class="io-try io-lv">
         <button type="button" data-ex="6">Try an example</button>
+      </div>
+      <div class="io-try io-src">
+        <button type="button" data-ex="8">Try an example</button>
       </div>
       <div class="io-try io-spl">
         <button type="button" data-ex="3">Try an example</button>
@@ -481,6 +485,7 @@ window.MathJax = {
       <p class="io-status" role="status"></p>
       <button type="button" class="btn btn-secondary io-stop" hidden="">Stop and show what was found</button>
       <button type="button" class="btn btn-secondary io-more" hidden=""></button>
+      <div class="io-prov"></div>
       <div class="io-levels">
         <div class="as-toolbar">
           <div class="as-actions" style="margin-left:0">
@@ -521,7 +526,8 @@ window.MathJax = {
 </div>
 <script src="image-overlap/engine.js?v=395a295e"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
-<script src="image-overlap/overlap.js?v=bb10ea36"></script>
+<script src="image-overlap/provenance.js?v=97c7719d"></script>
+<script src="image-overlap/overlap.js?v=d9a6a23a"></script>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
@@ -615,6 +621,24 @@ window.MathJax = {
 <p><em>Equalize</em> spreads the grays between the two points so that each is used about equally. It can bring out erased spots inside very dark or very light areas.</p>
 <p>The <em>Color</em> overlay and these views follow the ideas in the free <a href="https://ori.hhs.gov/advanced-forensic-actions">Photoshop tools</a> from the U.S. Office of Research Integrity (ORI). They were written from scratch for this page, and ORI had no part in it. False color and strong contrast make harmless details look dramatic, so use them to decide where to look, and check anything you find against the original image.</p>
 </section>
+<section id="ai-labels" class="level2">
+<h2 class="anchored" data-anchor-id="ai-labels">AI labels</h2>
+<p>This tab reads what a file says about its own origin. It doesn’t look at the pixels, and it can’t tell whether an unlabeled image is real. Add the original file. A screenshot or a pasted image carries none of this.</p>
+<ul>
+<li><em>Content Credentials</em> (<a href="https://c2pa.org/">C2PA</a>) are a signed record inside the file that names the program that made it and the steps taken. Several of the large image generators and editors attach them. The app shows who the record is signed for, the program that wrote it, and the recorded steps.</li>
+<li><em>Source type</em> is a standard IPTC field, found in Content Credentials and in ordinary XMP metadata. The value <code>trainedAlgorithmicMedia</code> means the image came from a generative model. <code>compositeWithTrainedAlgorithmicMedia</code> means part of it did, as after a generative fill.</li>
+<li><em>Generation settings</em> are plain text notes that some generators save with their output: the prompt, steps, sampler, and seed from Stable Diffusion programs, a ComfyUI node graph, or a Midjourney prompt and job ID.</li>
+<li><em>Names an AI tool</em> means a generator or its maker appears in a software or credit field with no explicit label. Some of these programs also edit ordinary photos.</li>
+<li><em>Camera details</em> are the make and model in the Exif data.</li>
+</ul>
+<p>Read the result with three limits in mind:</p>
+<ul>
+<li>No label is not evidence that an image is real. Labels are lost when an image is screenshotted, re-saved, sent through most messaging apps, or uploaded to most websites, and many generators never write them. Figures taken from a PDF or a journal site have almost always lost them.</li>
+<li>A label is a claim. Metadata is easy to add or edit. Content Credentials are signed so that changes can be detected, but this page only reads them and doesn’t check the signature. Use <a href="https://contentcredentials.org/verify">contentcredentials.org/verify</a> for that.</li>
+<li>Invisible watermarks, which some companies embed in the pixels, can only be read with those companies’ own detectors.</li>
+</ul>
+<p>For a PDF, the app looks for Content Credentials and XMP metadata of the PDF as a whole, and not of each figure inside it.</p>
+</section>
 <section id="what-a-result-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-result-means">What a result means</h2>
 <p>A result shows that two pieces look the same, that an area has no grain, or that a line looks abrupt. It doesn’t show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.</p>
@@ -627,6 +651,7 @@ window.MathJax = {
 <p>For repeated bands, it separates dark blobs from the background of each panel, drops letters and size marks, and fits one band onto the other with an affine transformation and one change of brightness and contrast. A second fit gives less weight to the parts that disagree, so that a copy with one edited corner still lines up.</p>
 <p>For painted areas, it looks for pixels whose 5 × 5 neighborhood holds a single value in all three color channels, and joins the ones that touch. It then checks what lies at the edge of each large area: real grain of about the same tone, or a band whose edge fades over several pixels.</p>
 <p>For faint breaks, it averages the background along short stretches of each row and column and compares the two sides of every possible line. It keeps lines where the step is small, has the same sign along most of the length, and is sharp across one or two pixels.</p>
+<p>For AI labels, it reads the file’s bytes directly: the JUMBF boxes that hold a C2PA manifest (in JPEG APP11 segments, a PNG <code>caBX</code> chunk, or a WebP <code>C2PA</code> chunk), the XMP packet, the Exif tags, and PNG text chunks. The file never leaves your browser.</p>
 <p>For splices, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column of a panel and keeps the lines that stand far above the rest. If a panel was enlarged, which blurs a seam, it is first shrunk to about its original resolution.</p>
 
 

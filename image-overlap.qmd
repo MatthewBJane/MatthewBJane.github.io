@@ -1,6 +1,6 @@
 ---
 title: "Image Forensics Suite"
-description: "Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, and splice lines in scientific images or a PDF, and makes a GIF that shows each one."
+description: "Finds duplicated pieces, repeated bands, shared or painted blot backgrounds, splice lines, and AI labels in scientific images or a PDF, and makes a GIF that shows each finding."
 toc: false
 page-layout: full
 resources:
@@ -22,6 +22,7 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
     <button type="button" role="tab" class="as-tab" data-tab="blots" aria-selected="false">Western blots</button>
     <button type="button" role="tab" class="as-tab" data-tab="splices" aria-selected="false">Splices</button>
     <button type="button" role="tab" class="as-tab" data-tab="levels" aria-selected="false">Enhance</button>
+    <button type="button" role="tab" class="as-tab" data-tab="source" aria-selected="false">AI labels</button>
   </div>
   <div class="as-body">
     <div class="as-controls">
@@ -41,6 +42,9 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
       </div>
       <div class="io-try io-lv">
         <button type="button" data-ex="6">Try an example</button>
+      </div>
+      <div class="io-try io-src">
+        <button type="button" data-ex="8">Try an example</button>
       </div>
       <div class="io-try io-spl">
         <button type="button" data-ex="3">Try an example</button>
@@ -115,6 +119,7 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
       <p class="io-status" role="status"></p>
       <button type="button" class="btn btn-secondary io-stop" hidden>Stop and show what was found</button>
       <button type="button" class="btn btn-secondary io-more" hidden></button>
+      <div class="io-prov"></div>
       <div class="io-levels">
         <div class="as-toolbar">
           <div class="as-actions" style="margin-left:0">
@@ -155,6 +160,7 @@ Scientific images sometimes contain the same piece or band twice, a blot backgro
 </div>
 <script src="image-overlap/engine.js"></script>
 <script src="image-overlap/gif.js"></script>
+<script src="image-overlap/provenance.js"></script>
 <script src="image-overlap/overlap.js"></script>
 ```
 
@@ -260,6 +266,24 @@ Everything at or below the *black point* turns black, everything at or above the
 
 The *Color* overlay and these views follow the ideas in the free [Photoshop tools](https://ori.hhs.gov/advanced-forensic-actions) from the U.S. Office of Research Integrity (ORI). They were written from scratch for this page, and ORI had no part in it. False color and strong contrast make harmless details look dramatic, so use them to decide where to look, and check anything you find against the original image.
 
+## AI labels
+
+This tab reads what a file says about its own origin. It doesn't look at the pixels, and it can't tell whether an unlabeled image is real. Add the original file. A screenshot or a pasted image carries none of this.
+
+- *Content Credentials* ([C2PA](https://c2pa.org/)) are a signed record inside the file that names the program that made it and the steps taken. Several of the large image generators and editors attach them. The app shows who the record is signed for, the program that wrote it, and the recorded steps.
+- *Source type* is a standard IPTC field, found in Content Credentials and in ordinary XMP metadata. The value `trainedAlgorithmicMedia` means the image came from a generative model. `compositeWithTrainedAlgorithmicMedia` means part of it did, as after a generative fill.
+- *Generation settings* are plain text notes that some generators save with their output: the prompt, steps, sampler, and seed from Stable Diffusion programs, a ComfyUI node graph, or a Midjourney prompt and job ID.
+- *Names an AI tool* means a generator or its maker appears in a software or credit field with no explicit label. Some of these programs also edit ordinary photos.
+- *Camera details* are the make and model in the Exif data.
+
+Read the result with three limits in mind:
+
+- No label is not evidence that an image is real. Labels are lost when an image is screenshotted, re-saved, sent through most messaging apps, or uploaded to most websites, and many generators never write them. Figures taken from a PDF or a journal site have almost always lost them.
+- A label is a claim. Metadata is easy to add or edit. Content Credentials are signed so that changes can be detected, but this page only reads them and doesn't check the signature. Use [contentcredentials.org/verify](https://contentcredentials.org/verify) for that.
+- Invisible watermarks, which some companies embed in the pixels, can only be read with those companies' own detectors.
+
+For a PDF, the app looks for Content Credentials and XMP metadata of the PDF as a whole, and not of each figure inside it.
+
 ## What a result means
 
 A result shows that two pieces look the same, that an area has no grain, or that a line looks abrupt. It doesn't show why. Some repeats are expected, such as a control panel that is openly reused, and many journals allow lanes to be spliced together if the figure says so. Check the figure legend and the original data before drawing a conclusion.
@@ -277,5 +301,7 @@ For repeated bands, it separates dark blobs from the background of each panel, d
 For painted areas, it looks for pixels whose 5 × 5 neighborhood holds a single value in all three color channels, and joins the ones that touch. It then checks what lies at the edge of each large area: real grain of about the same tone, or a band whose edge fades over several pixels.
 
 For faint breaks, it averages the background along short stretches of each row and column and compares the two sides of every possible line. It keeps lines where the step is small, has the same sign along most of the length, and is sharp across one or two pixels.
+
+For AI labels, it reads the file's bytes directly: the JUMBF boxes that hold a C2PA manifest (in JPEG APP11 segments, a PNG `caBX` chunk, or a WebP `C2PA` chunk), the XMP packet, the Exif tags, and PNG text chunks. The file never leaves your browser.
 
 For splices, it measures how much the brightness jumps between neighboring pixels, compared with the jumps nearby in the same row. In ordinary image texture, large jumps are scattered. At a seam, they line up in the same column for many rows in a row. The app adds up that evidence along every column of a panel and keeps the lines that stand far above the rest. If a panel was enlarged, which blurs a seam, it is first shrunk to about its original resolution.

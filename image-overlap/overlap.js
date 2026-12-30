@@ -62,7 +62,7 @@
     halt(); loading = 1; clearResults(); app.classList.add("is-busy"); if (demo) { pics = []; boxes = []; demo = false; }
     var err = "";
     for (var i = 0; i < files.length; i++) {
-      try { var got = await (/pdf$/i.test(files[i].type) || /\.pdf$/i.test(files[i].name) ? readPdf(files[i]) : readImage(files[i])); pics = pics.concat(got).slice(0, MANY); }
+      try { var got = await (/pdf$/i.test(files[i].type) || /\.pdf$/i.test(files[i].name) ? readPdf(files[i]) : readImage(files[i])); got.forEach(function (q) { q.file = files[i]; }); pics = pics.concat(got).slice(0, MANY); }
       catch (e) { err = e.message; }
     }
     loading = 0; app.classList.remove("is-busy"); thumbs();
@@ -148,8 +148,22 @@
     for (i = 0; i < w * h; i++) { d.data[4 * i] = d.data[4 * i + 1] = d.data[4 * i + 2] = v[i] + (rnd() - 0.5) * 2; d.data[4 * i + 3] = 255; }
     g.putImageData(d, 0, 0); return c;
   }
+  // a PNG with one text note added, as image generators do
+  function noted(canvas, key, text) {
+    return new Promise(function (ok) { canvas.toBlob(async function (blob) {
+      var b = new Uint8Array(await blob.arrayBuffer()), body = new TextEncoder().encode("tEXt" + key + "\0" + text), n = body.length - 4, ch = new Uint8Array(n + 12), crc = -1, i, k, v = new DataView(ch.buffer);
+      for (i = 0; i < body.length; i++) { crc ^= body[i]; for (k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1; }
+      v.setUint32(0, n); ch.set(body, 4); v.setUint32(n + 8, ~crc >>> 0);
+      var out = new Uint8Array(b.length + ch.length); out.set(b.subarray(0, 33)); out.set(ch, 33); out.set(b.subarray(33), 33 + ch.length);
+      ok(new File([out], "example-generated.png", { type: "image/png" }));
+    }, "image/png"); });
+  }
   function example(n) {
     var g, c, a; if (loading) return;
+    if (n === 8) {
+      halt(); boxes = []; look = 0; demo = true; c = cells(480, 320, 5);
+      return noted(c, "parameters", "stained cells under a microscope, fluorescence\nNegative prompt: text, blur\nSteps: 28, Sampler: DPM++ 2M, CFG scale: 6.5, Seed: 20261229, Size: 480x320, Model: example").then(function (f) { var q = toPic(c, 480, 320, "Simulated generated image"); q.file = f; pics = [q]; setTab("source"); setScope("all"); thumbs(); begin(); });
+    }
     halt(); boxes = []; look = 0; demo = true;
     if (n === 1) {
       c = cells(720, 500, 11); g = c.getContext("2d");
@@ -177,13 +191,13 @@
       g.strokeStyle = "#111"; g.lineWidth = 2; g.strokeRect(44, 40, 672, 180);
       pics = [toPic(c, 760, 260, "Simulated blot")];
     }
-    setTab(n === 3 ? "splices" : n === 6 ? "levels" : n > 3 ? "blots" : "copies"); setScope("all"); thumbs(); begin();
+    setTab(n === 8 ? "source" : n === 3 ? "splices" : n === 6 ? "levels" : n > 3 ? "blots" : "copies"); setScope("all"); thumbs(); begin();
   }
 
   /* ---------- drawing boxes ---------- */
   var drag = null;
   function drawPick() {
-    var p = pics[look], on = scope === "boxes" && !!p && tab !== "levels";
+    var p = pics[look], on = scope === "boxes" && !!p && tab !== "levels" && tab !== "source";
     $(".io-picker").hidden = !on; if (!on) return;
     var s = Math.min(1, 1500 / p.w); pick.width = p.w * s; pick.height = p.h * s;
     var g = pick.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(p.c, 0, 0, pick.width, pick.height);
@@ -209,8 +223,10 @@
   // after any change: search right away, or wait for boxes
   function begin() {
     halt(); clearResults(); drawPick();
-    if (!pics.length) return say(tab === "levels" ? "The enhanced image will appear here." : "The animation will appear here.");
+    $(".io-prov").innerHTML = "";
+    if (!pics.length) return say(tab === "levels" ? "The enhanced image will appear here." : tab === "source" ? "What the file says about its origin will appear here." : "The animation will appear here.");
     if (tab === "levels") return levelsTab();
+    if (tab === "source") return sourceTab();
     if (scope === "boxes") return say("");
     search();
   }
@@ -318,6 +334,33 @@
     return { th: th, a: s * Math.hypot(M[0], M[3]), b: c * M[1] + n * M[4], d: -n * M[1] + c * M[4] };
   }
   function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : tab === "blots" ? "background" : "copy"; }
+  /* ---------- AI labels: what the file itself says about where it came from ---------- */
+  var HEAD = { ai: "Labeled as AI-generated", edit: "Labeled as edited with AI", maker: "Names an AI tool, with no explicit AI label", cred: "Has Content Credentials, with no AI label", camera: "No AI label. Camera details present", none: "No AI label or provenance data found" };
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
+  async function sourceTab() {
+    var box = $(".io-prov"), files = [], seen = [], mine = pics.slice(); say("Reading the files…"); box.innerHTML = "";
+    pics.forEach(function (p) { if (p.file ? seen.indexOf(p.file) < 0 : true) { files.push(p); if (p.file) seen.push(p.file); } });
+    for (var i = 0; i < files.length; i++) {
+      var p = files[i], R = null, html;
+      if (p.file) { try { R = await Provenance.scan(await p.file.arrayBuffer(), p.file.name); } catch (e) { R = null; } }
+      if (tab !== "source" || pics.length !== mine.length || pics[0] !== mine[0]) return;      // the user moved on
+      var name = p.file && p.file.name && p.file.name !== "image.png" ? p.file.name : p.name;
+      if (!p.file) html = "<h3>" + esc(name) + '</h3><p class="io-verdict">Nothing to read</p><p class="io-limit">This picture was drawn by the page, so it has no file to read.</p>';
+      else if (!R) html = "<h3>" + esc(name) + '</h3><p class="io-verdict">The file could not be read</p>';
+      else {
+        html = "<h3>" + esc(name) + '</h3><p class="io-meta">' + esc(R.format) + ", " + (R.bytes > 1048576 ? (R.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(R.bytes / 1024)) + " KB") + '</p><p class="io-verdict is-' + R.verdict + '">' + HEAD[R.verdict] + "</p>";
+        if (R.findings.length) html += "<ul>" + R.findings.map(function (f) { return "<li><b>" + esc(f.title) + "</b>" + esc(f.detail) + "</li>"; }).join("") + "</ul>";
+        if (R.fields.length) html += "<details><summary>All " + R.fields.length + " metadata fields read</summary><table>" + R.fields.map(function (f) { return "<tr><td>" + esc(f[0]) + "</td><td>" + esc(f[1]) + "</td></tr>"; }).join("") + "</table></details>";
+        html += '<p class="io-limit">' + ((R.verdict === "ai" || R.verdict === "edit") && !R.c2pa ? "A label is a claim made by whoever wrote the file. Plain metadata like this is easy to add, change, or remove."
+          : R.verdict === "ai" || R.verdict === "edit" ? "A label is a claim made by whoever wrote the file. This page reads Content Credentials but doesn't check their signature. To check it, open the file at <a href=\"https://contentcredentials.org/verify\">contentcredentials.org/verify</a>."
+          : R.verdict === "maker" && !R.c2pa ? "A program's name shows what saved the file, and not how the picture was made."
+          : R.verdict === "cred" || R.verdict === "maker" ? "This page reads Content Credentials but doesn't check their signature. To check it, open the file at <a href=\"https://contentcredentials.org/verify\">contentcredentials.org/verify</a>."
+          : "This doesn't show that the image is real. Screenshots, messaging apps, most websites, and re-saving all strip these labels, and many generators never write them. Invisible watermarks can't be read here." + (/^Image \d+$/.test(p.name) ? " A pasted image never carries its metadata, so add the original file instead." : "")) + "</p>";
+      }
+      var d = document.createElement("div"); d.className = "io-card"; d.innerHTML = html; box.appendChild(d);
+    }
+    say("");
+  }
   function build() { if (tab === "levels") return buildEnhance(); var y = type(found[cur]); if (y === "seam") buildSeam(); else if (y === "paint") buildPaint(); else buildCopy(); }
   function buildCopy() {
     var m = found[cur], two = m.a !== m.b, A = pics[m.a], B = pics[m.b], whole = two && opt.whole && m.kind !== "band";
