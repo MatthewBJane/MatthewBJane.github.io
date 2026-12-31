@@ -242,17 +242,31 @@
     app.classList.add("is-busy"); say("Searching…");
     var src = "var E = (" + OverlapEngine.toString() + ")();\nonmessage = function (e) { try { postMessage({ done: E.run(e.data, function (t, m) { postMessage(m ? { some: m } : { say: t }); }) }); } catch (x) { postMessage({ fail: String(x) }); } };";
     var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" })), oops = "Something went wrong while comparing the images. Smaller images may work.";
-    worker = new Worker(url); drawPick(); $(".io-stop").hidden = pics.length < 3;
-    worker.onmessage = function (e) {
-      if (e.data.some) { partial = e.data.some; return; }
-      if (e.data.say) return say(e.data.say + "…" + so());
-      URL.revokeObjectURL(url); halt(); drawPick();
-      if (e.data.fail) return say(oops, true);
-      blank = e.data.done.blank || 0; if ((e.data.done.unsized || 0) !== unsized) { unsized = e.data.done.unsized || 0; thumbs(); } finish(e.data.done.matches);
-    };
-    worker.onerror = function () { halt(); drawPick(); say(oops, true); };
+    // Comparing many images for duplicates is split between several workers, each taking every nth comparison.
+    var N = pics.length, mode = tab, crew = window.ioCrew ? window.ioCrew : mode === "copies" && scope !== "boxes" && N >= 4 && (navigator.deviceMemory === undefined || navigator.deviceMemory >= 4) ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1, Math.floor(N * (N + 1) / 8))) : 1;
+    var team = [], left = crew, parts = [], sofar = [], failed = false;
+    function stopAll() { URL.revokeObjectURL(url); halt(); drawPick(); }
+    worker = { terminate: function () { team.forEach(function (w) { w.terminate(); }); } };
+    drawPick(); $(".io-stop").hidden = pics.length < 3;
     var data = pics.map(pixels);
-    worker.postMessage({ mode: tab, pics: data, panels: opt.panels, boxes: scope === "boxes" ? boxes : [], pages: pics.map(function (p) { return p.page || null; }) }, data.map(function (d) { return d.data.buffer; }));
+    for (var k = 0; k < crew; k++) (function (k) {
+      var w = new Worker(url); team.push(w);
+      w.onmessage = function (e) {
+        if (failed) return;
+        if (e.data.some) { sofar[k] = e.data.some; partial = [].concat.apply([], sofar.filter(Boolean)); return; }
+        if (e.data.say) return say(e.data.say + "…" + so());
+        if (e.data.fail) { failed = true; stopAll(); return say(oops, true); }
+        parts[k] = e.data.done; if (--left) return;
+        stopAll();
+        var d = parts[0], list = d.matches;
+        if (crew > 1) { list = [].concat.apply([], parts.map(function (p) { return p.matches; })); list.sort(function (p, q) { return (q.kind === "copy") - (p.kind === "copy") || q.area - p.area; }); list = list.slice(0, 40); }
+        blank = d.blank || 0; if ((d.unsized || 0) !== unsized) { unsized = d.unsized || 0; thumbs(); } finish(list);
+      };
+      w.onerror = function () { if (failed) return; failed = true; stopAll(); say(oops, true); };
+      var job = { mode: mode, pics: data, panels: opt.panels, boxes: scope === "boxes" ? boxes : [], pages: pics.map(function (p) { return p.page || null; }) };
+      if (crew > 1) job.share = [k, crew];
+      w.postMessage(job, k === crew - 1 ? data.map(function (d) { return d.data.buffer; }) : []);
+    })(k);
   }
   // Matches with an everyday explanation stay out of the way until someone asks for them.
   var WHY = {

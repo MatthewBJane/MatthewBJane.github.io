@@ -1771,6 +1771,7 @@ function OverlapEngine() {
     if (boxes.length) boxes.forEach(function (b) { for (var k = 0; k < N; k++) todo.push([b.pic, k, b.box]); });
     else for (i = 0; i < N; i++) for (j = i; j < N; j++) todo.push([i, j, null]);
     todo.forEach(function (t, k) {
+      if (job.share && k % job.share[1] !== job.share[0]) return;        // several workers split the comparisons between them
       var tag = todo.length > 1 ? " (" + (k + 1) + " of " + todo.length + ")" : "", self = t[0] === t[1], found = [], ms = [];
       if (t[2]) {
         var a = prep(t[0]), b = prep(t[1]), q = [t[2][0] * a.kx, t[2][1] * a.ky, t[2][2] * a.kx, t[2][3] * a.ky];
