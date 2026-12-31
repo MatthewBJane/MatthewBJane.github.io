@@ -530,7 +530,7 @@ window.MathJax = {
             <label><input type="radio" name="io-mode" value="overlay">Overlay</label>
             <label><input type="radio" name="io-mode" value="color">Color</label>
           </div>
-          <div class="as-actions"><button type="button" class="btn btn-primary io-back io-lv">Back to the image</button><button type="button" class="btn btn-primary io-shot" title="Pauses the animation and saves the frame on screen">Download PNG</button><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
+          <div class="as-actions"><button type="button" class="btn btn-primary io-back io-lv">Back to the image</button><button type="button" class="btn btn-primary io-shot" title="Pauses the animation and saves the frame on screen">Download PNG</button><button type="button" class="btn btn-primary io-sheet" title="Saves this result, its numbers, the file hashes, and still frames as a PDF">Download report (PDF)</button><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
         </div>
         <div class="io-list"><div class="as-seg" role="radiogroup" aria-label="Results"></div></div>
         <div class="as-stats"></div>
@@ -546,8 +546,9 @@ window.MathJax = {
 </div>
 <script src="image-overlap/engine.js?v=244808d8"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
+<script src="image-overlap/sheet.js?v=e811ef8c"></script>
 <script src="image-overlap/provenance.js?v=ff0e5bcd"></script>
-<script src="image-overlap/overlap.js?v=ba12e1f7"></script>
+<script src="image-overlap/overlap.js?v=0c43ab21"></script>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
@@ -687,6 +688,10 @@ window.MathJax = {
 <li>Invisible watermarks, which some companies embed in the pixels, can only be read with those companies’ own detectors.</li>
 </ul>
 <p>For a PDF, the app looks for Content Credentials and XMP metadata of the PDF as a whole, and not of each figure inside it.</p>
+</section>
+<section id="saving-a-result" class="level2">
+<h2 class="anchored" data-anchor-id="saving-a-result">Saving a result</h2>
+<p>Under each animation, <em>Download GIF</em> saves the animation and <em>Download PNG</em> saves the frame on screen. <em>Download report (PDF)</em> saves one result as a short document: the check that produced it, the sentence and numbers shown on the page, the name, size, and SHA-256 of each image file, and still frames from the animation. The SHA-256 value ties the report to the exact file that was read.</p>
 </section>
 <section id="what-a-result-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-result-means">What a result means</h2>

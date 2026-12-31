@@ -720,6 +720,39 @@
     c.toBlob(function (b) { var a = document.createElement("a"), url = URL.createObjectURL(b); a.href = url; a.download = name + ".png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000); }, "image/png");
   }
 
+  /* ---------- one finding as a PDF: what was found, the numbers, the files, and two still frames ---------- */
+  var logo = null, TABS = { copies: "Duplicates", blots: "Western blots", splices: "Discontinuities", levels: "Enhance" };
+  function jpeg(t) {
+    var W = 1400, c = newCanvas(W, Math.round(W / scene.ar)), g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); draw(g, c.width, c.height, t);
+    return new Promise(function (ok) { c.toBlob(async function (b) { ok({ bytes: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height }); }, "image/jpeg", 0.9); });
+  }
+  async function digest(file) { try { var h = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())); return Array.prototype.map.call(h, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); } catch (e) { return ""; } }
+  async function saveSheet() {
+    if (!scene) return; var b = $(".io-sheet"), me = scene, name = fileName() + "-report", m = scene.m || scene.seam || scene.paint || {}, d = new Date(), two = function (v) { return ("0" + v).slice(-2); };
+    stop(); b.disabled = true;
+    try {
+      if (logo === null) { try { var q = await fetch("excel-forensics/logo.jpg"); logo = q.ok ? { bytes: new Uint8Array(await q.arrayBuffer()), w: 420, h: 357 } : false; } catch (e) { logo = false; } }
+      var used = [], B = [], k, shown = Math.min(clock, scene.total || clock), rest = scene.rest !== undefined ? scene.rest : shown;
+      [m.a, m.b, m.pic].concat(scene.enh ? [pics.indexOf(lev.pic)] : []).forEach(function (i) { if (i !== undefined && i >= 0 && pics[i] && used.indexOf(pics[i]) < 0) used.push(pics[i]); });
+      var label = app.querySelector(".io-list input:checked"); label = label && label.parentNode ? label.parentNode.textContent.trim() : "";
+      B.push({ pair: ["Check", TABS[tab] + (label ? ", " + label : "")] });
+      for (k = 0; k < used.length; k++) { var p = used[k], h = p.file ? await digest(p.file) : ""; B.push({ pair: [used.length > 1 ? "Image " + (k + 1) : "Image", p.name + (p.from ? " (" + p.from + (p.shrunk ? ", reduced to " + p.w + " × " + p.h + " for the check" : "") + ")" : "")] }); if (h) B.push({ pair: ["SHA-256", h] }); else B.push({ pair: ["SHA-256", "Not available. This picture did not come from a file."] }); }
+      B.push({ pair: ["Report made", d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes())] });
+      B.push({ p: "This sheet records one result of an automatic check. It has not been reviewed by a person. A result is a reason to look closely at the images and to ask the authors, and it does not show how or why the feature arose. Many such features have ordinary explanations. The SHA-256 value identifies the exact file that was read.", gray: 0.25 });
+      B.push({ p: "Disclaimer. This report is provided as is, for information only, with no warranty of accuracy or completeness. It is not a finding of error or misconduct. Matthew B. Jan\u00e9 takes no responsibility for any decision or action taken on the basis of this report or of the tool that produced it. Anyone relying on it should check the results independently.", bold: true });
+      B.push({ h: "What was found" }); B.push({ p: $(".io-say").textContent.trim() });
+      var tiles = app.querySelectorAll(".as-stats .as-stat"); if (tiles.length) { B.push({ h: "Measurements" }); Array.prototype.forEach.call(tiles, function (t) { var v = t.querySelector(".as-stat-val"), l = t.querySelector(".as-key"); if (v && l) B.push({ pair: [l.textContent.trim(), v.textContent.trim()] }); }); }
+      B.push({ img: await jpeg(0), note: "Frame 1. The start of the animation" });
+      if (scene.m && rest > 2700) B.push({ img: await jpeg(2700), note: "Frame 2. The two areas outlined" });
+      if (Math.abs(rest) > 1) B.push({ img: await jpeg(rest), note: scene.enh ? "With the chosen settings" : "The comparison, as the animation shows it" });
+      if (Math.abs(shown - rest) > 250 && shown > 250) B.push({ img: await jpeg(shown), note: "The frame on screen when this sheet was made" });
+      B.push({ p: "Frames are drawn by the Image Forensics Suite from the files named above. Outlines, arrows, and contrast changes are added by the tool and are not part of the original images.", small: true, gray: 0.4 });
+      if (me !== scene) return;
+      var bytes = FindingSheet.build({ title: "Image forensics finding", byline: "Image Forensics Suite by Matthew B. Jan\u00e9 \u00b7 matthewbjane.com/image-overlap.html", footer: "Image Forensics Suite \u00b7 Matthew B. Jan\u00e9 \u00b7 " + used.map(function (p) { return p.name; }).join(", ").slice(0, 70), logo: logo || null, blocks: B });
+      var a = document.createElement("a"), url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })); a.href = url; a.download = name + ".pdf"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    } finally { b.disabled = false; }
+  }
+
   /* ---------- enhance: black point, white point, gamma, and false color by hand, with an animation ---------- */
   var lev = { lo: 0, hi: 255, gamma: 1, neg: false, view: "gray", cycles: 3, soft: 0, equal: false, pic: null, hist: null, src: null, area: null }, lc = $(".io-lev"), hc = $(".io-hist"), due = 0, rub = null, picking = false;
   function levelsTab() {
@@ -942,6 +975,7 @@
   $(".io-play").addEventListener("click", function () { if (playing) stop(); else play(); });
   $(".io-time").addEventListener("input", function () { if (!scene) return; var v = +this.value; clock = v / 1000 * scene.total * 0.9999; stop(); draw(ctx, canvas.width, canvas.height, clock); });      // the time first: stop() puts the slider where the clock is
   $(".io-gif").addEventListener("click", saveGif);
+  $(".io-sheet").addEventListener("click", saveSheet);
   $(".io-shot").addEventListener("click", saveFrame);
   app.addEventListener("change", function (e) {
     var t = e.target;

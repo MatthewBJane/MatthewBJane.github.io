@@ -796,5 +796,12 @@
     "title": "Excel Forensics",
     "section": "Limits",
     "text": "Limits\n\nFrom the old binary format (.xls) the page reads the properties, sheets, values, hidden parts, and most formulas. It does not read the calculation chain, the text of comments, or the definitions of names from those files, and formulas that use features it does not decode are shown without their text.\nBinary workbooks (.xlsb) give only their document properties and list of parts. OpenDocument files (.ods) and workbooks encrypted with a password can’t be read. Saving a file in another format makes it readable but rewrites its properties, so keep the original.\nProperties are plain text. Any program can write them, and times come from the clock of the computer that saved the file.\nFiles written by R, Python, SPSS, or Google Sheets carry far less history than files saved by Excel, and some checks, such as the calculation chain, have nothing to read.\nVery large workbooks are read only up to a fixed number of filled cells, and very large columns are not searched for repeated runs. The page says so under Not checked when this happens.\nMacro code, charts, and images are not examined.\nThe checks are fixed and automatic. They can miss fabricated data that was made carefully, and they will flag honest data that has repeats for ordinary reasons."
+  },
+  {
+    "objectID": "image-overlap.html#saving-a-result",
+    "href": "image-overlap.html#saving-a-result",
+    "title": "Image Forensics Suite",
+    "section": "Saving a result",
+    "text": "Saving a result\nUnder each animation, Download GIF saves the animation and Download PNG saves the frame on screen. Download report (PDF) saves one result as a short document: the check that produced it, the sentence and numbers shown on the page, the name, size, and SHA-256 of each image file, and still frames from the animation. The SHA-256 value ties the report to the exact file that was read."
   }
 ]

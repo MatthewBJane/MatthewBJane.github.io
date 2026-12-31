@@ -6,6 +6,9 @@ page-layout: full
 resources:
   - image-overlap/engine.js
   - image-overlap/gif.js
+  - image-overlap/sheet.js
+  - image-overlap/provenance.js
+  - excel-forensics/logo.jpg
   - image-overlap/overlap.js
   - image-overlap/overlap.css
   - artifact-simulator/simulator.css
@@ -153,7 +156,7 @@ Each finding is shown as an animation that you can pause, save as a PNG, or down
             <label><input type="radio" name="io-mode" value="overlay">Overlay</label>
             <label><input type="radio" name="io-mode" value="color">Color</label>
           </div>
-          <div class="as-actions"><button type="button" class="btn btn-primary io-back io-lv">Back to the image</button><button type="button" class="btn btn-primary io-shot" title="Pauses the animation and saves the frame on screen">Download PNG</button><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
+          <div class="as-actions"><button type="button" class="btn btn-primary io-back io-lv">Back to the image</button><button type="button" class="btn btn-primary io-shot" title="Pauses the animation and saves the frame on screen">Download PNG</button><button type="button" class="btn btn-primary io-sheet" title="Saves this result, its numbers, the file hashes, and still frames as a PDF">Download report (PDF)</button><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
         </div>
         <div class="io-list"><div class="as-seg" role="radiogroup" aria-label="Results"></div></div>
         <div class="as-stats"></div>
@@ -169,6 +172,7 @@ Each finding is shown as an animation that you can pause, save as a PNG, or down
 </div>
 <script src="image-overlap/engine.js"></script>
 <script src="image-overlap/gif.js"></script>
+<script src="image-overlap/sheet.js"></script>
 <script src="image-overlap/provenance.js"></script>
 <script src="image-overlap/overlap.js"></script>
 ```
@@ -326,6 +330,10 @@ Read the result with three limits in mind:
 - Invisible watermarks, which some companies embed in the pixels, can only be read with those companies' own detectors.
 
 For a PDF, the app looks for Content Credentials and XMP metadata of the PDF as a whole, and not of each figure inside it.
+
+## Saving a result
+
+Under each animation, *Download GIF* saves the animation and *Download PNG* saves the frame on screen. *Download report (PDF)* saves one result as a short document: the check that produced it, the sentence and numbers shown on the page, the name, size, and SHA-256 of each image file, and still frames from the animation. The SHA-256 value ties the report to the exact file that was read.
 
 ## What a result means
 
