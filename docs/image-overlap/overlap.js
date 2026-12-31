@@ -8,7 +8,7 @@
   var MAX = 2400, MANY = 24, PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
   var $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
   var pics = [], worker = null, found = [], partial = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
-  var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0, blank = 0, cut = "";
+  var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0, blank = 0, cut = "", unsized = 0;
   var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true, tight: true, values: true };
   var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), pick = $(".io-pick"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -85,7 +85,7 @@
     });
     $(".io-name").textContent = pics.length ? "Add more images or a PDF" : "Choose images or a PDF";
     var note = $(".io-cut"); if (!note) { note = document.createElement("p"); note.className = "io-hint io-cut"; note.setAttribute("role", "status"); box.parentNode.insertBefore(note, box.nextSibling); }
-    note.textContent = cut; note.hidden = !cut;
+    note.textContent = [cut, unsized && tab === "blots" ? "With this many images, different sizes were tried only for the 12 pairs whose blot areas have the closest proportions. To compare two images at different sizes, add just those two." : ""].filter(Boolean).join(" "); note.hidden = !note.textContent;
     $(".io-all").hidden = pics.length < 2;
   }
 
@@ -248,7 +248,7 @@
       if (e.data.say) return say(e.data.say + "…" + so());
       URL.revokeObjectURL(url); halt(); drawPick();
       if (e.data.fail) return say(oops, true);
-      blank = e.data.done.blank || 0; finish(e.data.done.matches);
+      blank = e.data.done.blank || 0; if ((e.data.done.unsized || 0) !== unsized) { unsized = e.data.done.unsized || 0; thumbs(); } finish(e.data.done.matches);
     };
     worker.onerror = function () { halt(); drawPick(); say(oops, true); };
     var data = pics.map(pixels);
@@ -336,6 +336,10 @@
         text = "The arrow follows a faint straight " + (m.turned ? "horizontal" : "vertical") + " line where the background shifts by about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + " gray levels" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ". It shows only with the contrast raised. The edge of a pasted or painted patch looks like this, and so does a membrane that was cut.";
         if (m.dark) text = "The arrow follows a straight " + (m.turned ? "horizontal" : "vertical") + " line in a nearly black field where the brightest color channel shifts by about " + (m.amp < 2 ? m.amp.toFixed(1) : Math.round(m.amp)) + " levels" + (pics.length > 1 ? ", in " + pics[m.pic].name : "") + ". It shows only when the white point is lowered a long way. The edge of a pasted patch looks like this, and so does the edge of a tile in a stitched image.";
       }
+    } else if (what === "band" && m.like) {
+      var L = m.like, o = (m.T[0] < 0 ? 1 : 0) + (m.T[4] < 0 ? 2 : 0), pc = function (v) { return Math.round(100 * v) + "%"; };
+      tiles = [["Shape difference", L.d.toFixed(3).replace(/^0/, "")], ["Against its own mirror", L.own.toFixed(2).replace(/^0/, "")], ["Nearest other band", L.next > 8 ? "None" : L.next.toFixed(2).replace(/^0/, "")], ["Flipped", o === 1 ? "Left to right" : o === 2 ? "Top to bottom" : o === 3 ? "Both ways" : "No"], ["Width and height", pc(L.wide) + ", " + pc(L.tall)]];
+      text = "The magenta band has the same run as the cyan band" + (o ? " once it is " + (o === 1 ? "flipped left to right" : o === 2 ? "flipped top to bottom" : "turned upside down") : "") + ": from one end to the other, the line of its middle, its thickness, and its darkness rise and fall in the same places. It is " + pc(L.wide) + " as wide and " + pc(L.tall) + " as tall. Pixel for pixel the two are not close enough to count as an exact copy, which is what a stretch in height, a different exposure, or heavy compression leaves. No other band in either picture comes near. The same blot shown in two figures looks like this, and two smooth bands from different blots can also come out alike, so compare them closely." + (m.count > 2 ? " " + m.count + " bands match one another in this way." : "");
     } else if (what === "band") {
       tiles = [["Correlation", m.r > 0.9995 ? "> .999" : m.r.toFixed(3).replace(/^0/, "")], ["Outline that matches", Math.round(100 * m.outline) + "%"], ["Flipped", h.flip ? "Yes" : "No"], ["Rotated", Math.abs(Math.round(h.angle)) + "°"], ["Resized", Math.abs(h.scale - 1) < 0.02 ? "No" : Math.round(h.scale * 100) + "%"]];
       text = line(m).replace("The magenta piece matches the cyan piece", m.part ? "Most of the magenta band matches the cyan band" : "The magenta band matches the cyan band").replace("The magenta piece, ", m.part ? "Most of the magenta band, " : "The magenta band, ").replace(", matches the cyan piece.", ", matches the cyan band.") + (m.part ? " Part of it differs, so compare the two closely." : "") + (m.own ? " For comparison, at most " + Math.round(100 * m.own) + "% of the outline matches when one of these bands is laid over itself mirrored or turned upside down." : "") + (m.count > 2 ? " " + m.count + " bands match one another in this way." : "");

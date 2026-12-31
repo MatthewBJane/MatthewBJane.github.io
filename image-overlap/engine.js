@@ -963,7 +963,7 @@ function OverlapEngine() {
       var best = null, k, f = Math.min(1, 120 / Math.min(A.w, A.h), 240 / Math.max(A.w, A.h)), a = flatten(shrink(A, Math.round(A.w * f), Math.round(A.h * f)), 0.9, 7, 0.2), C = [];
       function at(k) { var w = Math.round(B.w * k * f), h = Math.round(B.h * k * f); if (Math.min(w, h) < 40 || Math.max(w, h) > 500) return; var b = flatten(shrink(B, w, h), 0.9, 7, 0.2), p = fit(a, b); if (p[0]) C.push({ k: k, z: p[0].z }); }
       if (known) C = known.map(function (k) { return { k: k, z: 99 }; });
-      else { for (k = 0.3; k < 3.4; k *= 1.02) at(k); C.sort(function (p, q) { return q.z - p.z; }); C = C.filter(function (c) { return c.z > 5.5; }).slice(0, 3); }
+      else { for (k = 0.3; k < 3.4; k *= 1.03) at(k); C.sort(function (p, q) { return q.z - p.z; }); C = C.filter(function (c) { return c.z > 5.5; }).slice(0, 3); }
       C.forEach(function (c) {
         [-0.012, -0.006, 0, 0.006, 0.012].forEach(function (e) {
           var k = c.k * (1 + (known ? e / 3 : e)), s = Math.min(1, 1 / k), b, aa;      // bring the larger one down to the smaller
@@ -1049,6 +1049,13 @@ function OverlapEngine() {
     }
     var todo = [], i, j;
     for (i = 0; i < N; i++) for (j = 0; j < N; j++) if (boxes.length ? P[i].boxed && (i !== j || true) && !(P[j].boxed && j < i) : j >= i) todo.push([i, j]);
+    // Trying every size takes a few seconds per pair of pictures. With many pictures, only the pairs most likely to be one
+    // image at two sizes are tried: those whose blot areas have the closest proportions.
+    var sizable = {}, unsized = 0, MOST = 12;
+    (function () {
+      var c = []; todo.forEach(function (t, n) { var A = P[t[0]], B = P[t[1]]; if (t[0] === t[1] || A.boxed) return; if (Math.abs(A.g.w / B.g.w - 1) <= 0.02 && Math.abs(A.g.h / B.g.h - 1) <= 0.02) return; var a = crop(A), b = crop(B); c.push([Math.abs(Math.log(a.w / a.h * b.h / b.w)), n]); });
+      c.sort(function (p, q) { return p[0] - q[0]; }).forEach(function (v, k) { if (k < MOST || boxes.length) sizable[v[1]] = 1; });
+    })();
     todo.forEach(function (t, n) {
       if (n % 4 === 0) say("Comparing backgrounds" + (todo.length > 1 ? " (" + (n + 1) + " of " + todo.length + ")" : ""));
       var A = P[t[0]], B = P[t[1]], self = t[0] === t[1], best = null, a = A.probe, b = B.f, k = 1, fx = 0, fy = 0;
@@ -1061,11 +1068,12 @@ function OverlapEngine() {
         use(Grain.fit(a, F, 1, false)[0], F, f[0], f[1], 9);
       });
       var differ = Math.abs(A.g.w / B.g.w - 1) > 0.02 || Math.abs(A.g.h / B.g.h - 1) > 0.02;
-      if (!best && !self && differ && !A.boxed) {
+      if (!best && !self && differ && !A.boxed && !sizable[n]) unsized++;
+      if (!best && !self && differ && !A.boxed && sizable[n]) {
         var key = [A.g.w, A.g.h, B.g.w, B.g.h].join(), R = null;
         // on the blot strips alone first, then on the whole pictures
         var full = { w: A.g.w, h: A.g.h, d: A.g.d, ox: 0, oy: 0 }, fullB = { w: B.g.w, h: B.g.h, d: B.g.d, ox: 0, oy: 0 }, go = [[crop(A), crop(B), ""]];
-        if (go[0][0].w !== A.g.w || go[0][0].h !== A.g.h || go[0][1].w !== B.g.w || go[0][1].h !== B.g.h) go.push([full, fullB, "f"]);
+        if ((go[0][0].w !== A.g.w || go[0][0].h !== A.g.h || go[0][1].w !== B.g.w || go[0][1].h !== B.g.h) && N <= 4) go.push([full, fullB, "f"]);
         go.some(function (v) {
           var kk = key + v[2], ca = v[0], cb = v[1];
           if (known[kk]) R = Grain.ratio(ca, cb, known[kk]);
@@ -1106,7 +1114,7 @@ function OverlapEngine() {
       out.push({ kind: field ? "field" : "background", a: t[0], b: t[1], T: T, box: [oa[0] + w.box[0] / ka, oa[1] + w.box[1] / la, oa[0] + w.box[2] / ka, oa[1] + w.box[3] / la], z: best.p.z, r: w.r, share: w.share, how: describe(T), gain: 1, bias: 0, la: lv[0], lb: lv[1], cells: { on: w.cells.on, w: w.cells.w, h: w.cells.h, sx: w.cells.st / ka, sy: w.cells.st / la, x: oa[0], y: oa[1] }, area: 0 });
       say(null, tree(out, N));
     });
-    return { matches: tree(out, N), blank: P.filter(function (p) { return p.f.n < 0.03 * p.f.z.length || p.f.n < 700; }).length };
+    return { matches: tree(out, N), blank: P.filter(function (p) { return p.f.n < 0.03 * p.f.z.length || p.f.n < 700; }).length, unsized: unsized };
   }
   // mean brightness and color of the shared cells
   function tint(p, c, ka, la, T, o) {
@@ -1537,7 +1545,32 @@ function OverlapEngine() {
     function look(a,b,o){var A=thumb(a),B=thumb(b),s=0,N=24,M=10;for(var j=0;j<M;j++)for(var i=0;i<N;i++)s+=A[j*N+i]*B[(o&2?M-1-j:j)*N+(o&1?N-1-i:i)];return s}
     function pairs(L,floor,tell,only){var R=[];for(var i=0;i<L.length;i++){tell(i*(2*L.length-i)/L.length/L.length);for(var j=i+1;j<L.length;j++){var a=L[i],b=L[j];if(only&&!a.boxed&&!b.boxed)continue;if(own(a)<.045||own(b)<.045)continue;      // too plain to tell apart
           var kx=b.sx/a.sx,ky=b.sy/a.sy;if(kx<.6||kx>1.67||ky<.6||ky>1.67||kx/ky>1.5||kx/ky<.67)continue;var best=null;for(var o=0;o<4;o++){if(look(a,b,o)<floor)continue;var m=fit(a,b,o,true);if(m){m.i=i;m.j=j;m.o=o;m.q=m.e/Math.min(own(a),own(b));m.fo=Math.max(a.ownf||0,b.ownf||0);R.push(m)}}}}return R}
-    return{pairs:pairs,look:look,find:find,fit:fit,own:own}
+    // The run of a band along its lane as three curves: where its middle sits, how thick it is, and how dark, in 24 steps.
+    // Heights are in units of the band's own mean thickness and darkness of its own mean, so a copy that was stretched in
+    // height, resized, or changed in contrast keeps the same curves.
+    var SK=24;
+    function shape(c){
+      if(c.shp!==undefined)return c.shp;var D=c.D,w=c.w,W=c.W,m=new Float64Array(W),yc=new Float64Array(W),th=new Float64Array(W),t0=.25*c.peak,mx=0,x,y,i,v,k;
+      for(x=0;x<W;x++){var sm=0,sy=0,q=0;for(y=c.y0;y<=c.y1;y++){v=D[y*w+x+c.x0]-t0;if(v>0){sm+=v;sy+=v*y}}m[x]=sm;yc[x]=sm?sy/sm:0;if(sm){for(y=c.y0;y<=c.y1;y++){v=D[y*w+x+c.x0]-t0;if(v>0)q+=v*(y-yc[x])*(y-yc[x])}th[x]=Math.sqrt(q/sm)}if(sm>mx)mx=sm}
+      var a=0,b=W-1;while(a<b&&m[a]<.2*mx)a++;while(b>a&&m[b]<.2*mx)b--;if(b-a<12)return c.shp=null;
+      var cen=[],thk=[],drk=[],T=0,C=0,Dm=0;
+      for(k=0;k<SK;k++){var f=a+(b-a)*(k+.5)/SK,lo=Math.max(a,Math.floor(f-(b-a)/SK/2)),hi=Math.min(b,Math.ceil(f+(b-a)/SK/2)),s0=0,sc=0,st=0;for(x=lo;x<=hi;x++){s0+=m[x];sc+=m[x]*yc[x];st+=m[x]*th[x]}cen.push(sc/s0);thk.push(st/s0);drk.push(s0/(hi-lo+1));T+=st/s0/SK;C+=sc/s0/SK;Dm+=s0/(hi-lo+1)/SK}
+      if(T<.8)return c.shp=null;
+      var S={c:cen.map(function(v){return(v-C)/T}),t:thk.map(function(v){return v/T-1}),d:drk.map(function(v){return v/Dm-1}),T:T,len:b-a+1,mid:(a+b)/2+c.x0,C:C};
+      S.own=Math.min(apart(S,S,1),apart(S,S,2),apart(S,S,3));return c.shp=S}
+    function apart(p,q,o){var s=0,k,j,g=o&2?-1:1,u;for(k=0;k<SK;k++){j=o&1?SK-1-k:k;u=p.c[k]-g*q.c[j];s+=u*u;u=p.t[k]-q.t[j];s+=u*u;u=p.d[k]-q.d[j];s+=.5*u*u}return Math.sqrt(s/SK)}
+    // bands in different pictures whose curves agree far better than either agrees with its own mirror images, and with no other band
+    function alike(L){
+      var R=[],i,j,o,n=L.length,M={},S=L.map(shape);
+      function d(i,j){var k=i<j?i+"_"+j:j+"_"+i;if(M[k]===undefined){var b=9,bo=0;for(o=0;o<4;o++){var v=apart(S[i],S[j],o);if(v<b){b=v;bo=o}}M[k]=[b,bo]}return M[k]}
+      for(i=0;i<n;i++)for(j=i+1;j<n;j++){
+        var a=L[i],b=L[j];if(a.pic===b.pic||!S[i]||!S[j]||Math.min(a.W,b.W)<22||Math.min(a.H,b.H)<7)continue;
+        var ow=Math.min(S[i].own,S[j].own);if(ow<.15)continue;var m=d(i,j);if(m[0]>.06||m[0]>.35*ow)continue;
+        var next=9,k;for(k=0;k<n;k++){if(k===i||k===j||!S[k])continue;if(L[k].pic===b.pic)next=Math.min(next,d(i,k)[0]);if(L[k].pic===a.pic)next=Math.min(next,d(k,j)[0])}
+        if(next<Math.max(2.5*m[0],.06))continue;
+        R.push({i:i,j:j,o:m[1],d:m[0],own:ow,next:next})}
+      return R}
+    return{pairs:pairs,look:look,find:find,fit:fit,own:own,alike:alike,shape:shape}
   })();
   function repeats(job, say) {
     var N = job.pics.length, boxes = job.boxes || [], L = [];
@@ -1559,6 +1592,12 @@ function OverlapEngine() {
       m.part = !exact; var key = m.i + "_" + m.j; if (!best[key] || m.e < best[key].e) best[key] = m;
     });
     Object.keys(best).forEach(function (k) { good.push(best[k]); });
+    // the same band in two pictures after a stretch in height or a change in contrast: found by the run of its outline
+    if (N > 1) Bands.alike(L).forEach(function (s) {
+      if (best[s.i + "_" + s.j]) return;
+      var a = L[s.i], b = L[s.j], A = Bands.shape(a), B = Bands.shape(b), kx = B.len / A.len * (s.o & 1 ? -1 : 1), ky = B.T / A.T * (s.o & 2 ? -1 : 1);
+      good.push({ i: s.i, j: s.j, o: s.o, e: 1 + s.d, part: false, like: s, r: 0, g: 1, f: 0, fo: 0, T: [kx, 0, B.mid - kx * (A.mid - a.cx), 0, ky, B.C - ky * (A.C - a.cy)] });
+    });
     // five copies of one band make ten pairs; keep enough to link them
     good.sort(function (p, q) { return p.e - q.e; });
     var g = L.map(function (c, i) { return i; }), keep = [];
@@ -1569,7 +1608,7 @@ function OverlapEngine() {
       for (var i = 0; i < g.length; i++) if (g[i] === g[m.i]) n++;
       var on = new Uint8Array((a.W + 2) * (a.H + 2)), pics = {}; for (var y = 0; y < a.H; y++) for (var x = 0; x < a.W; x++) if (a.D[(y + a.y0) * a.w + x + a.x0] > 0.3 * a.peak) on[(y + 1) * (a.W + 2) + x + 1] = 1;
       L.forEach(function (c, i) { if (g[i] === g[m.i]) pics[c.pic] = 1; });
-      return { kind: "band", a: a.pic, b: b.pic, T: T, box: [a.X - 1, a.Y - 1, a.X + a.W + 1, a.Y + a.H + 1], r: m.r, gain: m.g, bias: 0, how: describe(T), outline: m.f, own: m.fo, part: m.part, count: n, area: a.n,
+      return { kind: "band", a: a.pic, b: b.pic, T: T, box: [a.X - 1, a.Y - 1, a.X + a.W + 1, a.Y + a.H + 1], r: m.r, gain: m.g, bias: 0, how: describe(T), outline: m.f, own: m.fo, part: m.part, like: m.like ? { d: m.like.d, own: m.like.own, next: m.like.next, wide: Math.abs(T[0]), tall: Math.abs(T[4]) } : null, count: n, area: a.n,
         shape: { on: on, w: a.W + 2, h: a.H + 2, sx: 1, sy: 1, x: a.X - 1, y: a.Y - 1 }, set: g[m.i] };
     }).sort(function (p, q) { return q.count - p.count || p.set - q.set || q.r - p.r; }).slice(0, 24);
   }
@@ -1628,7 +1667,7 @@ function OverlapEngine() {
         q = blackout(p, only); if (q) { q.pic = i; got.push(q); say(null, got); }
       });
       var sm = sub("splices").matches;
-      return { matches: got.concat(sm), blank: bg.blank };
+      return { matches: got.concat(sm), blank: bg.blank, unsized: bg.unsized };
     }
     if (job.mode === "backgrounds") return backgrounds(job, say);
     if (job.mode === "splices") {
