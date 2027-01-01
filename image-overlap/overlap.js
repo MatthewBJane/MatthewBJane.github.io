@@ -5,7 +5,7 @@
   "use strict";
   var app = document.getElementById("io-app");
   if (!app) return;
-  var MAX = 2400, MANY = 24, PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
+  var MAX = 2400, MANY = 40, PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
   var $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
   var pics = [], worker = null, found = [], partial = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
   var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0, blank = 0, cut = "", unsized = 0;
@@ -29,7 +29,39 @@
       im.src = url;
     });
   }
-  // PDF: draw each page, keep the part that holds photos, blots, or other solid panels
+  // the pictures stored on one PDF page, at their own resolution. None if the page has no large picture, or has one cut into strips
+  async function stored(lib, page, n) {
+    var list = [], seen = {}, ops, k;
+    try { ops = await page.getOperatorList(); } catch (e) { return []; }
+    for (k = 0; k < ops.fnArray.length; k++) {
+      if (ops.fnArray[k] !== lib.OPS.paintImageXObject) continue;
+      var id = ops.argsArray[k][0], o = null; if (seen[id]) continue; seen[id] = 1;
+      // a stored picture may still be decoding: wait for it, but not forever
+      try { o = await new Promise(function (ok) { var t = setTimeout(function () { ok(null); }, 8000), store = /^g_/.test(id) ? page.commonObjs : page.objs; store.get(id, function (v) { clearTimeout(t); ok(v); }); }); } catch (e) { o = null; }
+      if (!o || !o.width || !o.height) continue;
+      list.push({ o: o, w: o.width, h: o.height });
+    }
+    var big = list.filter(function (q) { return Math.min(q.w, q.h) >= 150 && q.w * q.h >= 60000; }), strips = list.filter(function (q) { return Math.min(q.w, q.h) < 60 && Math.max(q.w, q.h) > 300; }).length;
+    if (!big.length || big.length > 30 || strips > 5) return [];
+    var out = [];
+    big.forEach(function (q, j) {
+      var o = q.o, c = newCanvas(q.w, q.h), g = c.getContext("2d", { willReadFrequently: true });
+      try {
+        if (o.bitmap) g.drawImage(o.bitmap, 0, 0);
+        else if (o.data) {
+          var im = g.createImageData(q.w, q.h), d = im.data, s = o.data, t, u, step = s.length === q.w * q.h * 4 ? 4 : s.length === q.w * q.h * 3 ? 3 : s.length === q.w * q.h ? 1 : 0; if (!step) return;
+          for (t = 0, u = 0; t < d.length; t += 4, u += step) { d[t] = s[u]; d[t + 1] = step > 1 ? s[u + 1] : s[u]; d[t + 2] = step > 1 ? s[u + 2] : s[u]; d[t + 3] = step === 4 ? s[u + 3] : 255; }
+          g.putImageData(im, 0, 0);
+        } else return;
+      } catch (e) { return; }
+      // a stored picture that is all plot and text has no photo to compare
+      var mask = engine.panels(engine.toGray(g.getImageData(0, 0, q.w, q.h)), true);
+      if (mask && !mask.boxes.some(function (b) { return Math.min(b[2] - b[0], b[3] - b[1]) > 34 && (b[2] - b[0]) * (b[3] - b[1]) > 9000; })) return;
+      out.push(toPic(c, q.w, q.h, "page " + n + ", picture " + (j + 1)));
+    });
+    return out;
+  }
+  // PDF: the stored pictures of each page, or else the drawn page cut down to its photos, blots, or other solid panels
   async function readPdf(file) {
     var lib, task, doc, out = [], i;
     say("Opening " + file.name + "…");
@@ -37,11 +69,14 @@
     catch (e) { throw new Error("The PDF reader could not be loaded. Check your connection, or add the figures as images."); }
     try { task = lib.getDocument({ data: await file.arrayBuffer(), cMapUrl: PDFJS + "cmaps/", cMapPacked: true, standardFontDataUrl: PDFJS + "standard_fonts/", wasmUrl: PDFJS + "wasm/", iccUrl: PDFJS + "iccs/", isEvalSupported: false, verbosity: 0 }); doc = await task.promise; }
     catch (e) { throw new Error(e && e.name === "PasswordException" ? "That PDF is locked with a password." : "That PDF could not be read. Try adding its figures as images."); }
-    for (i = 1; i <= Math.min(doc.numPages, 80) && out.length < MANY; i++) {
+    for (i = 1; i <= Math.min(doc.numPages, 80) && out.length < 4 * MANY; i++) {
       say("Looking for figures on page " + i + " of " + doc.numPages + "…");
       var page = await doc.getPage(i), v = page.getViewport({ scale: 1 }), k = Math.min(3, 2300 / Math.max(v.width, v.height)), view = page.getViewport({ scale: k }), c = newCanvas(view.width, view.height), g = c.getContext("2d", { willReadFrequently: true });
       g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
       await page.render({ canvasContext: g, canvas: c, viewport: view }).promise;
+      // The photos stored in the PDF are sharper than the drawn page. Use them when the page holds a few whole pictures.
+      var own = await stored(lib, page, i);
+      if (own.length) { own.forEach(function (q) { out.push(q); }); page.cleanup(); continue; }
       var mask = engine.panels(engine.toGray(g.getImageData(0, 0, c.width, c.height)), true), b = [0, 0, c.width, c.height];
       if (mask) {
         var big = mask.boxes.filter(function (q) { return Math.min(q[2] - q[0], q[3] - q[1]) > 34 && (q[2] - q[0]) * (q[3] - q[1]) > 9000; });
@@ -53,7 +88,8 @@
       out.push(p); page.cleanup();
     }
     // say so when part of a long paper was not read
-    if (i <= doc.numPages) out.cut = out.length >= MANY ? "Only the first " + MANY + " pages with figures in " + file.name + " were kept. Pages after page " + (i - 1) + " were not read." : "Only the first 80 pages of " + file.name + " were read.";
+    if (i <= doc.numPages) out.cut = "Only the first " + (i - 1) + " pages of " + file.name + " were read.";
+    if (out.length > MANY) { out.cut = (out.cut ? out.cut + " " : "") + "Only the " + MANY + " largest of the " + out.length + " pictures found were kept."; var keep = out.slice().sort(function (p, q) { return q.w * q.h - p.w * p.h; }).slice(0, MANY), cutNote = out.cut; out = out.filter(function (p) { return keep.indexOf(p) >= 0; }); out.cut = cutNote; }
     await task.destroy();
     if (!out.length) throw new Error("No photos, blots, or other solid panels were found in " + file.name + ". You can add its figures as images instead.");
     return out;

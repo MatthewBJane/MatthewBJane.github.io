@@ -171,7 +171,7 @@ Add images or the PDF of a paper and pick a tab to check them for duplicated pie
 
 ## Choosing where to look
 
-- *Everywhere* compares every image with itself and with every other image. For a PDF, it finds the figures on each page and compares all of them, which can take a few minutes for a long paper. You can stop early and see what was found. The app takes up to 24 images at a time. In a PDF it reads the first 80 pages and keeps the first 24 that hold a figure, and it says so when something was left out.
+- *Everywhere* compares every image with itself and with every other image. For a PDF, it takes the pictures stored in the file at their own resolution, which is sharper than the page as drawn, and leaves out pictures that are all plot and text. Where a page has no stored picture, or has one cut into strips, it draws the page and keeps the part with photos or blots. Comparing all of them can take a few minutes for a long paper. You can stop early and see what was found. The app takes up to 40 images at a time. In a PDF it reads the first 80 pages and keeps the 40 largest pictures, and it says so when something was left out.
 - *Boxed areas* looks only for the pieces you draw a box around, or checks only the panels you box for seams. It can find a piece that the automatic search missed. Pick a tight box around something distinctive.
 
 ## Duplicates

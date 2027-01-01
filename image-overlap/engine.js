@@ -24,13 +24,16 @@ function OverlapEngine() {
   function ink(g) {
     if (g.ink) return g.ink;
     var w = g.w, h = g.h, n = w * h, p = g.rgb, d = g.d, hot = new Uint8Array(n), out = new Uint8Array(n), i, x, y, k;
+    // colored lettering and plot lines are filled with one color; a stained cell keeps changing toward its middle
+    function flat(q, r) { return r >= 0 && r < n * 4 && Math.abs(p[q] - p[r]) < 10 && Math.abs(p[q + 1] - p[r + 1]) < 10 && Math.abs(p[q + 2] - p[r + 2]) < 10; }
     function pure(j) { var a = p[j], b = p[j + 1], c = p[j + 2]; return (a > 232 || a < 24) && (b > 232 || b < 24) && (c > 232 || c < 24); }
-    for (y = 2; y < h - 2; y++) for (x = 2; x < w - 2; x++) {
+    for (y = 3; y < h - 3; y++) for (x = 3; x < w - 3; x++) {
       i = y * w + x; if (!pure(i * 4)) continue;
       var v = d[i], j = i * 4;
       for (k = 0; k < 4; k++) {
         var o = [2, -2, 2 * w, -2 * w][k], q = (i + o) * 4;
-        if (Math.max(Math.abs(p[q] - p[j]), Math.abs(p[q + 1] - p[j + 1]), Math.abs(p[q + 2] - p[j + 2])) > 85) { hot[i] = 1; break; }
+        // the far side of the edge is print too: pure, or a gray. A stained cell on white paper is neither
+        if (Math.max(Math.abs(p[q] - p[j]), Math.abs(p[q + 1] - p[j + 1]), Math.abs(p[q + 2] - p[j + 2])) > 85 && (pure(q) || Math.max(p[q], p[q + 1], p[q + 2]) - Math.min(p[q], p[q + 1], p[q + 2]) < 40 || flat(q, (i + o + o / 2) * 4))) { hot[i] = 1; break; }
       }
       if (!hot[i] && v > 247 && Math.abs(v - d[i + 1]) + Math.abs(v - d[i + w]) + Math.abs(v - d[i + 2]) + Math.abs(v - d[i + 2 * w]) < 1.5) hot[i] = 1;
     }
@@ -1704,13 +1707,13 @@ function OverlapEngine() {
     //   print: text, frames, or plots   channels: one field shown in different colors   inset: a magnified part
     function sort(m, a, b, self) {
       var KA = ink(a), KB = ink(b), T = m.T, x0 = m.box[0], y0 = m.box[1], w = m.box[2] - x0, h = m.box[3] - y0, st = Math.max(1, Math.floor(Math.sqrt(w * h / 40000))), n = 0, all = 0;
-      var tile = Math.max(6, 3 * st), wide = Math.ceil(w / tile) + 1, C3 = {}, even = 0, L = levels(a, b, T, 1), cell = Math.max(10, Math.round(Math.min(w, h) / 12)), cols = Math.ceil(w / cell), C = {};
+      var lightA = 0, lightB = 0, tile = Math.max(6, 3 * st), wide = Math.ceil(w / tile) + 1, C3 = {}, even = 0, L = levels(a, b, T, 1), cell = Math.max(10, Math.round(Math.min(w, h) / 12)), cols = Math.ceil(w / cell), C = {};
       for (var y = y0; y < m.box[3]; y += st) for (var x = x0; x < m.box[2]; x += st) {
         var X = Math.round(T[0] * x + T[1] * y + T[2]), Y = Math.round(T[3] * x + T[4] * y + T[5]);
         if (X < 0 || Y < 0 || X >= b.w || Y >= b.h) continue;
         var p = (y | 0) * a.w + (x | 0), q = Y * b.w + X; all++;
         if (KA[p] || KB[q]) continue;
-        n++;
+        n++; lightA += a.d[p]; lightB += b.d[q];
         if (Math.abs(a.d[p] - a.d[p + 1]) + Math.abs(a.d[p] - a.d[p + a.w]) < 0.4 && a.d[p] > 30 && a.d[p] < 235) even++;
         var kt = Math.floor((y - y0) / tile) * wide + Math.floor((x - x0) / tile), t = C3[kt] || (C3[kt] = [0, 0, 0, 0, 0, 0, 0]); t[6]++;
         for (var c = 0; c < 3; c++) { t[c] += a.rgb[p * 4 + c]; t[c + 3] += b.rgb[q * 4 + c]; }
@@ -1745,7 +1748,8 @@ function OverlapEngine() {
         odd = Math.min(odd, rc[c] / best, 0.4 + Math.min(pa / pb, pb / pa));
       }
       m.color = odd;
-      if (odd < 0.86) return "channels";
+      // channels and merged images are fluorescence: light on black. Stained tissue on a white slide is not split into channels
+      if (odd < 0.86 && !(lightA / n > 150 && lightB / n > 150)) return "channels";
       var how = describe(T);
       if (self && !how.flip && how.stretch < 1.06 && (how.scale > 1.6 || how.scale < 0.625)) return "inset";
       return "copy";
