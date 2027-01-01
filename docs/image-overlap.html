@@ -390,15 +390,7 @@ window.MathJax = {
 </header>
 
 
-<p>A set of tools for checking the images in a scientific paper. Add one or more images, or the PDF of a paper, and pick a tab.</p>
-<ul>
-<li><em>Duplicates</em> finds a piece that appears twice, in one image or across several, even when the copy was flipped, rotated, resized, or stretched.</li>
-<li><em>Western blots</em> looks for backgrounds shared between blots, repeated bands, areas of solid gray or with very little grain, and faint breaks in the background.</li>
-<li><em>Discontinuities</em> looks for straight seams and edges of the kind left where two pieces are joined or a patch is pasted in, and for areas of flat gray or pure black that end at a sharp edge. It works on any kind of image.</li>
-<li><em>Enhance</em> lets you move the black point, white point, and gamma yourself, to see what the other tabs see.</li>
-<li><em>AI detection</em> reads the labels that image generators and editors leave in a file.</li>
-</ul>
-<p>Each finding is shown as an animation that you can pause, save as a PNG, or download as a GIF, in the style <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> uses to show image duplication. A finding is a reason to look closer and not proof of misconduct, since membranes are reprobed, lanes are rearranged with a note in the legend, and compression leaves marks of its own. Everything runs in your browser, so your files are never uploaded.</p>
+<p>Add images or the PDF of a paper and pick a tab to check them for duplicated pieces, altered blots, discontinuities, and AI labels. A result is a reason to look closer and not proof of misconduct, and everything runs in your browser, so your files are never uploaded.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
 <link rel="stylesheet" href="image-overlap/overlap.css?v=6e0cb2cc">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
@@ -691,7 +683,7 @@ window.MathJax = {
 </section>
 <section id="saving-a-result" class="level2">
 <h2 class="anchored" data-anchor-id="saving-a-result">Saving a result</h2>
-<p>Under each animation, <em>Download GIF</em> saves the animation and <em>Download PNG</em> saves the frame on screen. <em>Download report (PDF)</em> saves one result as a short document: the check that produced it, the sentence and numbers shown on the page, the name, size, and SHA-256 of each image file, and still frames from the animation. The SHA-256 value ties the report to the exact file that was read.</p>
+<p>Each result is shown as an animation, in the style <a href="https://scienceintegritydigest.com">Elisabeth Bik</a> uses to show image duplication. Under each animation, <em>Download GIF</em> saves the animation and <em>Download PNG</em> saves the frame on screen. <em>Download report (PDF)</em> saves one result as a short document: the check that produced it, the sentence and numbers shown on the page, the name, size, and SHA-256 of each image file, and still frames from the animation. The SHA-256 value ties the report to the exact file that was read.</p>
 </section>
 <section id="what-a-result-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-a-result-means">What a result means</h2>
