@@ -14,16 +14,14 @@ resources:
   - artifact-simulator/simulator.css
 ---
 
-Add images or the PDF of a paper and pick a tab to check them for duplicated pieces, altered blots, discontinuities, and AI labels. A result is a reason to look closer and not proof of misconduct, and everything runs in your browser, so your files are never uploaded.
+Add images or the PDF of a paper to check them for duplicated pieces, shared backgrounds, repeated bands, filled areas, seams, and AI labels. A result is a reason to look closer and not proof of misconduct, and everything runs in your browser, so your files are never uploaded.
 
 ```{=html}
 <link rel="stylesheet" href="artifact-simulator/simulator.css">
 <link rel="stylesheet" href="image-overlap/overlap.css">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
-  <div class="as-tabs" role="tablist" aria-label="What to look for">
-    <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
-    <button type="button" role="tab" class="as-tab" data-tab="blots" aria-selected="false">Western blots</button>
-    <button type="button" role="tab" class="as-tab" data-tab="splices" aria-selected="false">Discontinuities</button>
+  <div class="as-tabs" role="tablist" aria-label="What to do">
+    <button type="button" role="tab" class="as-tab" data-tab="all" aria-selected="true">Check</button>
     <button type="button" role="tab" class="as-tab" data-tab="levels" aria-selected="false">Enhance</button>
     <button type="button" role="tab" class="as-tab" data-tab="source" aria-selected="false">AI detection</button>
   </div>
@@ -32,25 +30,20 @@ Add images or the PDF of a paper and pick a tab to check them for duplicated pie
       <label class="io-slot"><input type="file" accept="image/*,application/pdf,.pdf" multiple><span class="io-name">Choose images or a PDF</span><span class="io-hint">or drop or paste them here</span></label>
       <div class="io-pics"></div>
       <button type="button" class="btn btn-secondary io-all" hidden>Remove all</button>
-      <div class="io-try io-dup">
+      <div class="io-try io-ex">
         <span>Examples:</span>
-        <button type="button" data-ex="1">one image</button>
+        <button type="button" data-ex="1">duplicate</button>
         <button type="button" data-ex="2">two images</button>
-      </div>
-      <div class="io-try io-bg">
-        <span>Examples:</span>
         <button type="button" data-ex="4">shared background</button>
         <button type="button" data-ex="7">repeated band</button>
         <button type="button" data-ex="5">painted area</button>
+        <button type="button" data-ex="3">seam</button>
       </div>
       <div class="io-try io-lv">
         <button type="button" data-ex="6">Try an example</button>
       </div>
       <div class="io-try io-src">
         <button type="button" data-ex="8">Try an example</button>
-      </div>
-      <div class="io-try io-spl">
-        <button type="button" data-ex="3">Try an example</button>
       </div>
       <div class="as-group io-lv">
         <canvas class="io-hist" role="img" aria-label="Histogram of gray values" width="512" height="150"></canvas>
@@ -90,6 +83,15 @@ Add images or the PDF of a paper and pick a tab to check them for duplicated pie
         <div class="io-lv-btns"><button type="button" class="btn btn-secondary io-auto">Auto</button><button type="button" class="btn btn-secondary io-reset">Reset</button></div>
       </div>
       <div class="as-group io-find">
+        <div class="as-field">
+          <label class="as-field-label" for="io-run">What to check</label>
+          <select id="io-run" class="io-run">
+            <option value="all" selected>Everything</option>
+            <option value="copies">Duplicated pieces only</option>
+            <option value="blots">Backgrounds, bands, filled areas, and seams</option>
+            <option value="splices">Seams and filled areas only</option>
+          </select>
+        </div>
         <div class="as-field">
           <span class="as-field-label">Where to look</span>
           <div class="as-seg" role="radiogroup" aria-label="Where to look">
@@ -150,6 +152,8 @@ Add images or the PDF of a paper and pick a tab to check them for duplicated pie
           </div>
           <div class="as-actions"><button type="button" class="btn btn-primary io-back io-lv">Back to the image</button><button type="button" class="btn btn-primary io-shot" title="Pauses the animation and saves the frame on screen">Download PNG</button><button type="button" class="btn btn-primary io-sheet" title="Saves this result, its numbers, the file hashes, and still frames as a PDF">Download report (PDF)</button><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
         </div>
+        <div class="io-kinds" role="group" aria-label="Kinds of result" hidden></div>
+        <div class="io-matrix" hidden></div>
         <div class="io-list"><div class="as-seg" role="radiogroup" aria-label="Results"></div></div>
         <div class="as-stats"></div>
         <canvas class="io-canvas" role="img" width="1280" height="800"></canvas>
@@ -169,6 +173,12 @@ Add images or the PDF of a paper and pick a tab to check them for duplicated pie
 <script src="image-overlap/overlap.js"></script>
 ```
 
+## One check, one list
+
+The *Check* tab runs every check on every image and puts what it finds in one list. Buttons above the list show one kind of result at a time: duplicates, backgrounds, bands, filled areas, or seams and breaks. *What to check* runs only one group of checks when you want a faster answer.
+
+With three or more images, a grid shows every pair of images. The numbers match the numbers on the thumbnails, and the diagonal stands for what was found within one image. A filled square has results. Click it to see only those, and click it again to see everything.
+
 ## Choosing where to look
 
 - *Everywhere* compares every image with itself and with every other image. For a PDF, it takes the pictures stored in the file at their own resolution, which is sharper than the page as drawn, and leaves out pictures that are all plot and text. Where a page has no stored picture, or has one cut into strips, it draws the page and keeps the part with photos or blots. Comparing all of them can take a few minutes for a long paper. You can stop early and see what was found. The app takes up to 40 images at a time. In a PDF it reads the first 80 pages and keeps the 40 largest pictures, and it says so when something was left out.
@@ -187,9 +197,9 @@ Each animation starts with the image as it is. Then the matching pieces are outl
 - *Likely harmless matches* are kept out of the results unless you ask to see them. These are repeated text, frames, and plots, the color channels of one microscope field (such as DAPI and the merged image), and magnified insets. The sorting can be wrong, so look through them if you suspect a figure.
 - *Match brightness and contrast* adjusts the moving piece so that its grays look like those of the still one, since copies are often lightened or darkened. It uses one tone curve for the whole piece, so it can change how dark something looks but not its shape. Turn it off to see the original values.
 
-## Western blots
+## Backgrounds, bands, and filled areas
 
-This tab runs these checks on every image: shared backgrounds, repeated bands, painted areas, low-grain areas, faint breaks in the background, and the seams and blacked-out areas described under [Discontinuities](#discontinuities).
+These checks were built for Western blots, but they run on every image: shared backgrounds, repeated bands, painted areas, low-grain areas, faint breaks in the background, and the seams and blacked-out areas described under [Discontinuities](#discontinuities). The band check only reports something where it finds band-like shapes.
 
 ### Shared backgrounds
 
@@ -249,7 +259,7 @@ This result is more cautious than a painted area, and the app says so. Blur, hea
 
 A patch pasted over the background, or a box painted in a gray that is close but not equal, leaves a straight edge where the background shifts by a few gray levels. The shift is too small to see until the contrast is raised. The app looks for straight horizontal and vertical lines where the background on one side is slightly but consistently lighter than on the other, and gives more weight to two lines that meet at a corner. The arrow follows the line in the animation, as it does for a seam.
 
-The same check runs in the Discontinuities tab. In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.
+In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.
 
 A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge are missed, and so are steps that are small next to the grain of the film. Heavy JPEG compression leaves a small step of its own at every eighth row and column. Where those steps are strong, a faint line that falls on that grid can't be told from the edge of a block, and it is not reported.
 
@@ -272,7 +282,7 @@ The tiles give the position of each line in pixels of the file you added, counte
 
 ### Filled areas
 
-The edge of a filled area is a discontinuity too, so this tab also runs the [painted-area check](#painted-areas) and the [low-grain check](#low-grain-areas) on every image, whether or not it is a blot. A second check looks for blacked-out areas in dark images such as fluorescence micrographs.
+The edge of a filled area is a discontinuity too, so the seam check also runs the [painted-area check](#painted-areas) and the [low-grain check](#low-grain-areas) on every image, whether or not it is a blot. A second check looks for blacked-out areas in dark images such as fluorescence micrographs.
 
 The background of a fluorescence image is dim, but it is rarely pure black, and it has grain. If someone draws a shape around the cells and fills everything outside it with black, the grain stops at a sharp edge, and every pixel past the edge is exactly zero. A background that the camera or a contrast setting clipped to black looks different. It fades out, so the pixels beside the black area are a scatter of zeros and near-zeros. The app follows the edge of each large pure-black area and counts the places where the background just outside is already at its full dim level, stays level farther out, and holds almost no zeros. The animation raises the contrast so that the dim background shows, then colors the black area cyan.
 
@@ -307,7 +317,7 @@ The *Color* overlay and these views follow the ideas in the free [Photoshop tool
 
 ## AI detection
 
-This tab reads what a file says about its own origin. It doesn't look at the pixels, and it can't tell whether an unlabeled image is real. Add the original file. A screenshot or a pasted image carries none of this.
+This tab reads what a file says about its own origin. Every image file is read as it is added, and one that carries an AI label gets a small tag on its thumbnail. It doesn't look at the pixels, and it can't tell whether an unlabeled image is real. Add the original file. A screenshot or a pasted image carries none of this.
 
 - *Content Credentials* ([C2PA](https://c2pa.org/)) are a signed record inside the file that names the program that made it and the steps taken. Several of the large image generators and editors attach them. The app shows who the record is signed for, the program that wrote it, and the recorded steps.
 - *Source type* is a standard IPTC field, found in Content Credentials and in ordinary XMP metadata. The value `trainedAlgorithmicMedia` means the image came from a generative model. `compositeWithTrainedAlgorithmicMedia` means part of it did, as after a generative fill.

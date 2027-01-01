@@ -8,7 +8,9 @@
   var MAX = 2400, MANY = 40, PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
   var $ = function (s) { return app.querySelector(s); }, engine = OverlapEngine();
   var pics = [], worker = null, found = [], partial = [], cur = 0, scene = null, playing = false, clock = 0, last = 0, raf = 0;
-  var all = [], extra = false, tab = "copies", scope = "all", boxes = [], look = 0, loading = 0, blank = 0, cut = "", unsized = 0;
+  var all = [], extra = false, tab = "all", scope = "all", boxes = [], look = 0, loading = 0, blank = 0, cut = "", unsized = 0, run = "all", only = "", pair = null;
+  // which checks run in the Check tab: everything, or one family to save time. The blot family includes the seam family.
+  function does(x) { return tab === "all" && (run === "all" ? x !== "splices" : run === x); }
   var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true, tight: true, values: true };
   var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), pick = $(".io-pick"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -101,12 +103,20 @@
     var err = "", over = 0; cut = "";
     for (var i = 0; i < files.length; i++) {
       if (pics.length >= MANY) { over += files.length - i; break; }           // full: don't read what can't be kept
-      try { var got = await (/pdf$/i.test(files[i].type) || /\.pdf$/i.test(files[i].name) ? readPdf(files[i]) : readImage(files[i])); got.forEach(function (q) { q.file = files[i]; }); if (got.cut) cut = got.cut; over += Math.max(0, pics.length + got.length - MANY); pics = pics.concat(got).slice(0, MANY); }
+      try { var got = await (/pdf$/i.test(files[i].type) || /\.pdf$/i.test(files[i].name) ? readPdf(files[i]) : readImage(files[i])); got.forEach(function (q) { q.file = files[i]; }); if (got.length === 1 && !got[0].page) labelOf(got[0]); if (got.cut) cut = got.cut; over += Math.max(0, pics.length + got.length - MANY); pics = pics.concat(got).slice(0, MANY); }
       catch (e) { err = e.message; }
     }
     if (over) cut = "The app takes " + MANY + " images at a time, so " + (over > 1 ? over + " were" : "one was") + " left out." + (cut ? " " + cut : "");
     loading = 0; app.classList.remove("is-busy"); thumbs();
     if (err) say(err, true); else begin();
+  }
+  // Every image file is read for an AI label as it is added. A labeled one gets a small tag on its thumbnail.
+  function labelOf(p) {
+    if (!window.Provenance || !p.file) return;
+    p.file.arrayBuffer().then(function (b) { return Provenance.scan(b, p.file.name); }).then(function (R) {
+      if (!R || (R.verdict !== "ai" && R.verdict !== "edit")) return;
+      p.label = R.verdict === "ai" ? "AI label" : "AI edit label"; if (pics.indexOf(p) >= 0) thumbs();
+    }).catch(function () {});
   }
   function thumbs() {
     var box = $(".io-pics"); box.innerHTML = "";
@@ -114,14 +124,15 @@
       var d = document.createElement("div"), b = document.createElement("button"), x = document.createElement("button"), s = Math.min(1, 220 / p.w, 160 / p.h), t = newCanvas(p.w * s, p.h * s), g = t.getContext("2d"), n = document.createElement("span");
       g.imageSmoothingQuality = "high"; g.drawImage(p.c, 0, 0, t.width, t.height);
       d.className = "io-thumb" + (i === look && (scope === "boxes" || tab === "levels") ? " is-on" : ""); b.type = x.type = "button"; b.className = "io-open"; x.className = "io-clear"; x.textContent = "×";
-      n.textContent = p.name; b.title = p.name + ", " + p.w + " × " + p.h + " px" + (p.shrunk ? " (reduced from " + p.from + ")" : ""); x.setAttribute("aria-label", "Remove " + p.name);
+      n.textContent = (pics.length > 2 ? (i + 1) + ". " : "") + p.name; b.title = p.name + ", " + p.w + " × " + p.h + " px" + (p.shrunk ? " (reduced from " + p.from + ")" : ""); x.setAttribute("aria-label", "Remove " + p.name);
       b.appendChild(t); b.appendChild(n); d.appendChild(b); d.appendChild(x); box.appendChild(d);
+      if (p.label) { var tag = document.createElement("span"); tag.className = "io-tag"; tag.textContent = p.label; tag.title = "This file says it was made or edited with AI. Open the AI detection tab to see what it says."; d.appendChild(tag); }
       b.addEventListener("click", function () { look = i; if (tab === "levels") { thumbs(); begin(); } else if (scope === "boxes") { thumbs(); drawPick(); } });
       x.addEventListener("click", function () { if (loading) return; cut = ""; pics.splice(i, 1); boxes = boxes.filter(function (q) { return q.pic !== i; }); boxes.forEach(function (q) { if (q.pic > i) q.pic--; }); look = Math.min(look, Math.max(0, pics.length - 1)); thumbs(); begin(); });
     });
     $(".io-name").textContent = pics.length ? "Add more images or a PDF" : "Choose images or a PDF";
     var note = $(".io-cut"); if (!note) { note = document.createElement("p"); note.className = "io-hint io-cut"; note.setAttribute("role", "status"); box.parentNode.insertBefore(note, box.nextSibling); }
-    note.textContent = [cut, unsized && tab === "blots" ? "With this many images, different sizes were tried only for the 12 pairs whose blot areas have the closest proportions. To compare two images at different sizes, add just those two." : ""].filter(Boolean).join(" "); note.hidden = !note.textContent;
+    note.textContent = [cut, unsized && does("blots") ? "With this many images, different sizes were tried only for the 12 pairs whose blot areas have the closest proportions. To compare two images at different sizes, add just those two." : ""].filter(Boolean).join(" "); note.hidden = !note.textContent;
     $(".io-all").hidden = pics.length < 2;
   }
 
@@ -204,7 +215,7 @@
     var g, c, a; if (loading) return; cut = "";
     if (n === 8) {
       halt(); boxes = []; look = 0; demo = true; c = cells(480, 320, 5);
-      return noted(c, "parameters", "stained cells under a microscope, fluorescence\nNegative prompt: text, blur\nSteps: 28, Sampler: DPM++ 2M, CFG scale: 6.5, Seed: 20261229, Size: 480x320, Model: example").then(function (f) { var q = toPic(c, 480, 320, "Simulated generated image"); q.file = f; pics = [q]; setTab("source"); setScope("all"); thumbs(); begin(); });
+      return noted(c, "parameters", "stained cells under a microscope, fluorescence\nNegative prompt: text, blur\nSteps: 28, Sampler: DPM++ 2M, CFG scale: 6.5, Seed: 20261229, Size: 480x320, Model: example").then(function (f) { var q = toPic(c, 480, 320, "Simulated generated image"); q.file = f; labelOf(q); pics = [q]; setTab("source"); setScope("all"); thumbs(); begin(); });
     }
     halt(); boxes = []; look = 0; demo = true;
     if (n === 1) {
@@ -233,7 +244,7 @@
       g.strokeStyle = "#111"; g.lineWidth = 2; g.strokeRect(44, 40, 672, 180);
       pics = [toPic(c, 760, 260, "Simulated blot")];
     }
-    setTab(n === 8 ? "source" : n === 3 ? "splices" : n === 6 ? "levels" : n > 3 ? "blots" : "copies"); setScope("all"); thumbs(); begin();
+    setTab(n === 8 ? "source" : n === 6 ? "levels" : "all"); setScope("all"); thumbs(); begin();
   }
 
   /* ---------- drawing boxes ---------- */
@@ -250,7 +261,7 @@
       g.strokeStyle = "#111"; g.lineWidth = w * 1.9; g.strokeRect(q[0], q[1], q[2], q[3]); g.strokeStyle = "#03e5ff"; g.lineWidth = w; g.strokeRect(q[0], q[1], q[2], q[3]);
     });
     $(".io-go").disabled = !boxes.length || !!worker; $(".io-unbox").disabled = !boxes.length;
-    $(".io-tell").textContent = boxes.length ? boxes.length + (boxes.length > 1 ? " areas" : " area") + " selected." : (tab === "splices" ? "Drag a box around each panel you want checked." : tab === "blots" ? "Drag a box around each blot or background you want checked. Include some empty film, not just bands." : "Drag a box around each piece you want to look for.") + (pics.length > 1 ? " Click a thumbnail to change pictures." : "");
+    $(".io-tell").textContent = boxes.length ? boxes.length + (boxes.length > 1 ? " areas" : " area") + " selected." : (run === "splices" ? "Drag a box around each panel you want checked." : run === "blots" ? "Drag a box around each blot or background you want checked. Include some empty film, not just bands." : run === "copies" ? "Drag a box around each piece you want to look for." : "Drag a box around each piece or panel you want checked. For a blot, include some empty film, not just bands.") + (pics.length > 1 ? " Click a thumbnail to change pictures." : "");
   }
   function spot(e) { var r = pick.getBoundingClientRect(), p = pics[look]; return [Math.max(0, Math.min(p.w, (e.clientX - r.left) / r.width * p.w)), Math.max(0, Math.min(p.h, (e.clientY - r.top) / r.height * p.h))]; }
   pick.addEventListener("pointerdown", function (e) { if (e.button) return; e.preventDefault(); pick.setPointerCapture(e.pointerId); var q = spot(e); drag = { pic: look, from: q, box: [q[0], q[1], q[0], q[1]] }; });
@@ -261,7 +272,7 @@
   /* ---------- searching ---------- */
   function say(t, bad) { var s = $(".io-status"); s.textContent = t; s.classList.toggle("is-bad", !!bad); s.hidden = !t; }
   function halt() { if (worker) { worker.terminate(); worker = null; } app.classList.remove("is-busy"); $(".io-stop").hidden = true; }
-  function clearResults() { stop(); found = []; all = []; extra = false; $(".io-more").hidden = true; partial = []; scene = null; app.classList.remove("has-match", "has-levels"); }
+  function clearResults() { stop(); found = []; all = []; extra = false; only = ""; pair = null; $(".io-more").hidden = true; $(".io-kinds").hidden = true; $(".io-matrix").hidden = true; partial = []; scene = null; app.classList.remove("has-match", "has-levels"); }
   // after any change: search right away, or wait for boxes
   function begin() {
     halt(); clearResults(); drawPick();
@@ -272,37 +283,63 @@
     if (scope === "boxes") return say("");
     search();
   }
-  function so() { var n = partial.filter(function (m) { return m.kind !== "field" && !WHY[m.kind]; }).length; return n ? " " + n + (tab === "copies" ? (n > 1 ? " matches" : " match") : (n > 1 ? " results" : " result")) + " so far." : ""; }
+  function so() { var n = partial.filter(function (m) { return m.kind !== "field" && !WHY[m.kind]; }).length; return n ? " " + n + (n > 1 ? " results" : " result") + " so far." : ""; }
   function search() {
     halt(); clearResults(); if (!pics.length) return;
     app.classList.add("is-busy"); say("Searching…");
     var src = "var E = (" + OverlapEngine.toString() + ")();\nonmessage = function (e) { try { postMessage({ done: E.run(e.data, function (t, m) { postMessage(m ? { some: m } : { say: t }); }) }); } catch (x) { postMessage({ fail: String(x) }); } };";
     var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" })), oops = "Something went wrong while comparing the images. Smaller images may work.";
-    // Comparing many images for duplicates is split between several workers, each taking every nth comparison.
-    var N = pics.length, mode = tab, crew = window.ioCrew ? window.ioCrew : mode === "copies" && scope !== "boxes" && N >= 4 && (navigator.deviceMemory === undefined || navigator.deviceMemory >= 4) ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1, Math.floor(N * (N + 1) / 8))) : 1;
-    var team = [], left = crew, parts = [], sofar = [], failed = false;
+    // Each family of checks gets its own worker. Comparing many images for duplicates is split between several more,
+    // each taking every nth comparison.
+    var N = pics.length, modes = run === "all" ? ["copies", "blots"] : [run], jobs = [];
+    var crew = window.ioCrew ? window.ioCrew : scope !== "boxes" && N >= 4 && (navigator.deviceMemory === undefined || navigator.deviceMemory >= 4) ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - modes.length, Math.floor(N * (N + 1) / 8))) : 1;
+    modes.forEach(function (m) { if (m === "copies" && crew > 1) for (var k = 0; k < crew; k++) jobs.push({ mode: m, share: [k, crew] }); else jobs.push({ mode: m }); });
+    var team = [], left = jobs.length, parts = [], sofar = [], failed = false;
     function stopAll() { URL.revokeObjectURL(url); halt(); drawPick(); }
     worker = { terminate: function () { team.forEach(function (w) { w.terminate(); }); } };
-    drawPick(); $(".io-stop").hidden = pics.length < 3;
+    drawPick(); $(".io-stop").hidden = pics.length < 3 && jobs.length < 2;
     var data = pics.map(pixels);
-    for (var k = 0; k < crew; k++) (function (k) {
+    jobs.forEach(function (J, k) {
       var w = new Worker(url); team.push(w);
       w.onmessage = function (e) {
         if (failed) return;
         if (e.data.some) { sofar[k] = e.data.some; partial = [].concat.apply([], sofar.filter(Boolean)); return; }
         if (e.data.say) return say(e.data.say + "…" + so());
         if (e.data.fail) { failed = true; stopAll(); return say(oops, true); }
-        parts[k] = e.data.done; if (--left) return;
+        parts[k] = e.data.done; sofar[k] = e.data.done.matches; partial = [].concat.apply([], sofar.filter(Boolean)); if (--left) return;
         stopAll();
-        var d = parts[0], list = d.matches;
-        if (crew > 1) { list = [].concat.apply([], parts.map(function (p) { return p.matches; })); list.sort(function (p, q) { return (q.kind === "copy") - (p.kind === "copy") || q.area - p.area; }); list = list.slice(0, 40); }
-        blank = d.blank || 0; if ((d.unsized || 0) !== unsized) { unsized = d.unsized || 0; thumbs(); } finish(list);
+        var dup = [], rest = [], d = {};
+        jobs.forEach(function (J, k) { if (J.mode === "copies") dup = dup.concat(parts[k].matches); else { rest = rest.concat(parts[k].matches); d = parts[k]; } });
+        if (crew > 1) dup.sort(function (p, q) { return (q.kind === "copy") - (p.kind === "copy") || q.area - p.area; });
+        blank = d.blank || 0; if ((d.unsized || 0) !== unsized) { unsized = d.unsized || 0; thumbs(); } finish(once(dup.slice(0, 40), rest));
       };
       w.onerror = function () { if (failed) return; failed = true; stopAll(); say(oops, true); };
-      var job = { mode: mode, pics: data, panels: opt.panels, boxes: scope === "boxes" ? boxes : [], pages: pics.map(function (p) { return p.page || null; }) };
-      if (crew > 1) job.share = [k, crew];
-      w.postMessage(job, k === crew - 1 ? data.map(function (d) { return d.data.buffer; }) : []);
-    })(k);
+      var job = { mode: J.mode, pics: data, panels: opt.panels, boxes: scope === "boxes" ? boxes : [], pages: pics.map(function (p) { return p.page || null; }) };
+      if (J.share) job.share = J.share;
+      w.postMessage(job, k === jobs.length - 1 ? data.map(function (d) { return d.data.buffer; }) : []);
+    });
+  }
+  // The duplicate check and the background check can both find the same overlap between two images.
+  // Where they agree on how the images line up, keep the wider result and drop the other.
+  function once(dup, rest) {
+    var way = {}, gone = [];
+    rest.forEach(function (m, k) { if (type(m) !== "background" || !m.T) return; way[m.a + "_" + m.b] = { T: m.T, k: k, box: m.box }; if (m.a !== m.b) way[m.b + "_" + m.a] = { T: engine.invert(m.T), k: k }; });
+    function same(m, T) { return corners(m.box).every(function (c) { var p = pt(m.T, c), q = pt(T, c); return Math.hypot(p[0] - q[0], p[1] - q[1]) < Math.max(6, 0.04 * Math.max(m.box[2] - m.box[0], m.box[3] - m.box[1])); }); }
+    dup = dup.filter(function (m) {
+      if (!m.T || !m.box) return true;
+      var w = way[m.a + "_" + m.b];
+      if (!w || !same(m, w.T)) return true;
+      var big = w.box ? (w.box[2] - w.box[0]) * (w.box[3] - w.box[1]) : Infinity, mine = (m.box[2] - m.box[0]) * (m.box[3] - m.box[1]);
+      if (WHY[m.kind] || big > 1.5 * mine) return false;
+      gone[w.k] = true; return true;
+    });
+    // two images that each share a background with a third
+    dup = dup.filter(function (m) {
+      if (!m.T || !m.box || m.a === m.b) return true;
+      for (var c = 0; c < pics.length; c++) { var u = way[m.a + "_" + c], v = way[c + "_" + m.b]; if (c !== m.a && c !== m.b && u && v && !gone[u.k] && !gone[v.k] && same(m, mul(v.T, u.T))) return false; }
+      return true;
+    });
+    return dup.concat(rest.filter(function (m, k) { return !gone[k]; }));
   }
   // Matches with an everyday explanation stay out of the way until someone asks for them.
   var WHY = {
@@ -311,16 +348,43 @@
     channels: "The two pieces differ in color, so they may be separate channels, or a channel and the merged image, of the same field.",
     inset: "One piece is a magnified version of the other in the same figure, so it may be a labeled inset."
   };
+  var KINDS = [["copy", "Duplicates"], ["background", "Backgrounds"], ["band", "Bands"], ["paint", "Filled areas"], ["seam", "Seams and breaks"]];
   function finish(list) {
     all = list; cur = 0;
-    var odd = all.filter(function (m) { return !WHY[m.kind]; }), rest = all.length - odd.length;
-    found = extra ? all : odd;
-    var more = $(".io-more"); more.hidden = !rest; more.textContent = extra ? "Hide likely harmless matches" : "Show " + rest + " likely harmless " + (rest > 1 ? "matches" : "match");
-    if (!found.length) { stop(); scene = null; app.classList.remove("has-match"); }
-    if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + (tab === "blots" ? " like channels of one microscope field." : " like text, plots, magnified insets, or color channels of the same image."));
+    var odd = all.filter(function (m) { return !WHY[m.kind]; }), rest = all.length - odd.length, base = extra ? all : odd, n = {};
+    base.forEach(function (m) { var y = type(m); n[y] = (n[y] || 0) + 1; });
+    if (only && !n[only]) only = "";
+    // With three or more images: a grid with one square for each pair, and the diagonal for what was found within one image.
+    // A filled square has results and can be clicked to see only those.
+    function ends(m) { var a = m.a !== undefined ? m.a : m.pic, b = m.b !== undefined ? m.b : m.pic; return a <= b ? [a, b] : [b, a]; }
+    var grid = $(".io-matrix"), P = pics.length, tally = {}, kept = only ? base.filter(function (m) { return type(m) === only; }) : base;
+    kept.forEach(function (m) { var e = ends(m), k = e[0] + "_" + e[1]; tally[k] = (tally[k] || 0) + 1; });
+    if (pair && !tally[pair[0] + "_" + pair[1]]) pair = null;
+    grid.hidden = P < 3 || !kept.length;
+    if (!grid.hidden) {
+      var h = '<div class="io-grid" style="grid-template-columns: repeat(' + (P + 1) + ', minmax(0, 1fr)); max-width: ' + Math.min(34, 1.45 * (P + 1)) + 'rem"><span></span>', i, j;
+      for (j = 0; j < P; j++) h += '<span class="io-gh">' + (j + 1) + "</span>";
+      for (i = 0; i < P; i++) {
+        h += '<span class="io-gh">' + (i + 1) + "</span>";
+        for (j = 0; j < P; j++) {
+          var c = tally[i + "_" + j] || 0, what = i === j ? "Within image " + (i + 1) : "Images " + (i + 1) + " and " + (j + 1);
+          h += j < i ? "<span></span>" : '<button type="button" data-i="' + i + '" data-j="' + j + '"' + (c ? "" : " disabled") + ' class="' + (c ? "is-hit" : "") + (pair && pair[0] === i && pair[1] === j ? " is-on" : "") + '" title="' + what + ": " + (c ? c + (c > 1 ? " results" : " result") : "nothing found") + '" aria-label="' + what + ": " + (c ? c + (c > 1 ? " results" : " result") : "nothing found") + '"></button>';
+        }
+      }
+      grid.innerHTML = '<p class="io-hint">Each square is one pair of images. The diagonal is within one image. Filled squares have results: click one to see only those' + (pair ? ', or click it again to see all' : '') + ".</p>" + h + "</div>";
+    }
+    found = pair ? kept.filter(function (m) { var e = ends(m); return e[0] === pair[0] && e[1] === pair[1]; }) : kept;
+    // one button for each kind of result, when there is more than one kind
+    var bar = $(".io-kinds"), kinds = KINDS.filter(function (k) { return n[k[0]]; });
+    bar.hidden = kinds.length < 2;
+    bar.innerHTML = kinds.length < 2 ? "" : [["", "All"]].concat(kinds).map(function (k) { return '<button type="button" data-kind="' + k[0] + '" aria-pressed="' + (only === k[0]) + '">' + k[1] + " " + (k[0] ? n[k[0]] : base.length) + "</button>"; }).join("");
+    var more = $(".io-more"); more.hidden = !rest; more.textContent = extra ? "Hide likely harmless results" : "Show " + rest + " likely harmless " + (rest > 1 ? "results" : "result");
+    if (!found.length) { stop(); scene = null; app.classList.remove("has-match"); grid.hidden = true; }
+    if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + " like text, plots, magnified insets, color channels of the same image, or one microscope field.");
     // fine grain and exact values don't survive resampling, so say when an image was reduced on the way in
-    var small = (tab === "blots" || tab === "splices") && pics.some(function (p) { return p.shrunk; }) ? " Images larger than " + MAX.toLocaleString("en-US") + " pixels on a side were reduced before the search, which softens fine grain and faint lines. Cropping to the panel of interest keeps the original pixels." : "";
-    if (!found.length) return say((tab === "splices" ? "No seams, faint breaks, or filled areas found." : tab === "blots" ? "No " + (pics.length > 1 ? "shared backgrounds" : "repeated background") + ", repeated bands, painted, low-grain, or blacked-out areas, seams, or faint breaks found." + (blank ? " " + (blank === pics.length ? (blank > 1 ? "These images have" : "This image has") : blank + (blank > 1 ? " images have" : " image has")) + " too little background detail to compare." : "") : scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.") + small);
+    var small = (does("blots") || does("splices")) && pics.some(function (p) { return p.shrunk; }) ? " Images larger than " + MAX.toLocaleString("en-US") + " pixels on a side were reduced before the search, which softens fine grain and faint lines. Cropping to the panel of interest keeps the original pixels." : "";
+    var thin = blank && does("blots") ? " " + (blank === pics.length ? (blank > 1 ? "These images have" : "This image has") : blank + (blank > 1 ? " images have" : " image has")) + " too little background detail to compare." : "";
+    if (!found.length) return say((run === "splices" ? "No seams, faint breaks, or filled areas found." : run === "blots" ? "No " + (pics.length > 1 ? "shared backgrounds" : "repeated background") + ", repeated bands, painted, low-grain, or blacked-out areas, seams, or faint breaks found." + thin : run === "copies" ? (scope === "boxes" ? "Nothing else matches the boxed area." : pics.length > 1 ? "No duplicates found within or between these images." : "No repeated pieces found in this image.") : "Nothing found: no duplicated pieces, " + (pics.length > 1 ? "shared backgrounds" : "repeated background") + ", repeated bands, filled areas, seams, or faint breaks." + thin) + small);
     say(""); app.classList.add("has-match"); show(0);
     if (scope === "boxes" || matchMedia("(max-width: 860px)").matches) $(".io-result").scrollIntoView({ behavior: still ? "auto" : "smooth" });
   }
@@ -423,7 +487,7 @@
     var c = Math.cos(th), n = Math.sin(th);
     return { th: th, a: s * Math.hypot(M[0], M[3]), b: c * M[1] + n * M[4], d: -n * M[1] + c * M[4] };
   }
-  function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : tab === "blots" ? "background" : "copy"; }
+  function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : m.kind === "background" || m.kind === "field" ? "background" : "copy"; }
   /* ---------- AI detection: what the file itself says about where it came from ---------- */
   var HEAD = { ai: "Labeled as AI-generated", edit: "Labeled as edited with AI", maker: "Matches the name of an AI tool, with no explicit AI label", cred: "Has Content Credentials, with no AI label", camera: "No AI label. Camera details present", none: "No AI label or provenance data found" };
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
@@ -745,7 +809,7 @@
     });
     return out;
   }
-  function fileName() { return "image-" + (scene.enh ? "enhanced" : scene.seam ? (scene.seam.faint ? "faint-break" : "seam") : scene.paint ? (scene.paint.dark ? "blacked-out-area" : scene.paint.soft ? "low-grain-area" : "painted-area") : (tab === "blots" ? (scene.m.kind === "band" ? "band-" : "background-") : "duplicate-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : ""); }
+  function fileName() { return "image-" + (scene.enh ? "enhanced" : scene.seam ? (scene.seam.faint ? "faint-break" : "seam") : scene.paint ? (scene.paint.dark ? "blacked-out-area" : scene.paint.soft ? "low-grain-area" : "painted-area") : (type(scene.m) === "band" ? "band-" : type(scene.m) === "background" ? "background-" : "duplicate-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : ""); }
   function saveGif() {
     var b = $(".io-gif"), W = scene.enh ? 640 : 540, H = Math.round(W / scene.ar), c = newCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true }), list = frames(), i = 0, me = scene, was = playing;
     function grab(t) { draw(g, W, H, t); return g.getImageData(0, 0, W, H).data; }
@@ -771,7 +835,7 @@
   }
 
   /* ---------- one finding as a PDF: what was found, the numbers, the files, and two still frames ---------- */
-  var logo = null, TABS = { copies: "Duplicates", blots: "Western blots", splices: "Discontinuities", levels: "Enhance" };
+  var logo = null, NAMED = { copy: "Duplicated piece", background: "Shared background", band: "Repeated band", paint: "Filled area", seam: "Seam or break" };
   function jpeg(t) {
     var W = 1400, c = newCanvas(W, Math.round(W / scene.ar)), g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); draw(g, c.width, c.height, t);
     return new Promise(function (ok) { c.toBlob(async function (b) { ok({ bytes: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height }); }, "image/jpeg", 0.9); });
@@ -785,7 +849,7 @@
       var used = [], B = [], k, shown = Math.min(clock, scene.total || clock), rest = scene.rest !== undefined ? scene.rest : shown;
       [m.a, m.b, m.pic].concat(scene.enh ? [pics.indexOf(lev.pic)] : []).forEach(function (i) { if (i !== undefined && i >= 0 && pics[i] && used.indexOf(pics[i]) < 0) used.push(pics[i]); });
       var label = app.querySelector(".io-list input:checked"); label = label && label.parentNode ? label.parentNode.textContent.trim() : "";
-      B.push({ pair: ["Check", TABS[tab] + (label ? ", " + label : "")] });
+      B.push({ pair: ["Check", (tab === "levels" ? "Enhance" : NAMED[type(found[cur])]) + (label ? ", " + label : "")] });
       for (k = 0; k < used.length; k++) { var p = used[k], h = p.file ? await digest(p.file) : ""; B.push({ pair: [used.length > 1 ? "Image " + (k + 1) : "Image", p.name + (p.from ? " (" + p.from + (p.shrunk ? ", reduced to " + p.w + " × " + p.h + " for the check" : "") + ")" : "")] }); if (h) B.push({ pair: ["SHA-256", h] }); else B.push({ pair: ["SHA-256", "Not available. This picture did not come from a file."] }); }
       B.push({ pair: ["Report made", d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes())] });
       B.push({ p: "This sheet records one result of an automatic check. It has not been reviewed by a person. A result is a reason to look closely at the images and to ask the authors, and it does not show how or why the feature arose. Many such features have ordinary explanations. The SHA-256 value identifies the exact file that was read.", gray: 0.25 });
@@ -1018,6 +1082,9 @@
   document.addEventListener("paste", function (e) { if (e.clipboardData && e.clipboardData.files.length) take(Array.prototype.slice.call(e.clipboardData.files)); });
   app.querySelectorAll("[data-ex]").forEach(function (b) { b.addEventListener("click", function () { example(+b.dataset.ex); }); });
   $(".io-more").addEventListener("click", function () { extra = !extra; finish(all); });
+  $(".io-kinds").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; only = b.dataset.kind; finish(all); });
+  $(".io-matrix").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b || b.disabled) return; var i = +b.dataset.i, j = +b.dataset.j; pair = pair && pair[0] === i && pair[1] === j ? null : [i, j]; finish(all); });
+  $(".io-run").addEventListener("change", function () { run = this.value; app.dataset.run = run; only = ""; thumbs(); if (!loading) begin(); });
   $(".io-all").addEventListener("click", function () { if (loading) return; cut = ""; pics = []; boxes = []; look = 0; thumbs(); begin(); });
   $(".io-go").addEventListener("click", search);
   $(".io-unbox").addEventListener("click", function () { boxes = []; begin(); });
@@ -1039,5 +1106,5 @@
     if (scene) build();
   });
   new MutationObserver(function () { if (scene && !playing) draw(ctx, canvas.width, canvas.height, clock); if (app.classList.contains("has-levels")) paintLevels(); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  setTab("copies"); thumbs(); say("The animation will appear here.");
+  setTab("all"); app.dataset.run = run; thumbs(); say("The animation will appear here.");
 })();

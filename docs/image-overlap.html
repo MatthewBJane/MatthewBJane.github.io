@@ -390,14 +390,12 @@ window.MathJax = {
 </header>
 
 
-<p>Add images or the PDF of a paper and pick a tab to check them for duplicated pieces, altered blots, discontinuities, and AI labels. A result is a reason to look closer and not proof of misconduct, and everything runs in your browser, so your files are never uploaded.</p>
+<p>Add images or the PDF of a paper to check them for duplicated pieces, shared backgrounds, repeated bands, filled areas, seams, and AI labels. A result is a reason to look closer and not proof of misconduct, and everything runs in your browser, so your files are never uploaded.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
-<link rel="stylesheet" href="image-overlap/overlap.css?v=6e0cb2cc">
+<link rel="stylesheet" href="image-overlap/overlap.css?v=9cd32c56">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
-  <div class="as-tabs" role="tablist" aria-label="What to look for">
-    <button type="button" role="tab" class="as-tab" data-tab="copies" aria-selected="true">Duplicates</button>
-    <button type="button" role="tab" class="as-tab" data-tab="blots" aria-selected="false">Western blots</button>
-    <button type="button" role="tab" class="as-tab" data-tab="splices" aria-selected="false">Discontinuities</button>
+  <div class="as-tabs" role="tablist" aria-label="What to do">
+    <button type="button" role="tab" class="as-tab" data-tab="all" aria-selected="true">Check</button>
     <button type="button" role="tab" class="as-tab" data-tab="levels" aria-selected="false">Enhance</button>
     <button type="button" role="tab" class="as-tab" data-tab="source" aria-selected="false">AI detection</button>
   </div>
@@ -406,25 +404,20 @@ window.MathJax = {
       <label class="io-slot"><input type="file" accept="image/*,application/pdf,.pdf" multiple=""><span class="io-name">Choose images or a PDF</span><span class="io-hint">or drop or paste them here</span></label>
       <div class="io-pics"></div>
       <button type="button" class="btn btn-secondary io-all" hidden="">Remove all</button>
-      <div class="io-try io-dup">
+      <div class="io-try io-ex">
         <span>Examples:</span>
-        <button type="button" data-ex="1">one image</button>
+        <button type="button" data-ex="1">duplicate</button>
         <button type="button" data-ex="2">two images</button>
-      </div>
-      <div class="io-try io-bg">
-        <span>Examples:</span>
         <button type="button" data-ex="4">shared background</button>
         <button type="button" data-ex="7">repeated band</button>
         <button type="button" data-ex="5">painted area</button>
+        <button type="button" data-ex="3">seam</button>
       </div>
       <div class="io-try io-lv">
         <button type="button" data-ex="6">Try an example</button>
       </div>
       <div class="io-try io-src">
         <button type="button" data-ex="8">Try an example</button>
-      </div>
-      <div class="io-try io-spl">
-        <button type="button" data-ex="3">Try an example</button>
       </div>
       <div class="as-group io-lv">
         <canvas class="io-hist" role="img" aria-label="Histogram of gray values" width="512" height="150"></canvas>
@@ -464,6 +457,15 @@ window.MathJax = {
         <div class="io-lv-btns"><button type="button" class="btn btn-secondary io-auto">Auto</button><button type="button" class="btn btn-secondary io-reset">Reset</button></div>
       </div>
       <div class="as-group io-find">
+        <div class="as-field">
+          <label class="as-field-label" for="io-run">What to check</label>
+          <select id="io-run" class="io-run">
+            <option value="all" selected="">Everything</option>
+            <option value="copies">Duplicated pieces only</option>
+            <option value="blots">Backgrounds, bands, filled areas, and seams</option>
+            <option value="splices">Seams and filled areas only</option>
+          </select>
+        </div>
         <div class="as-field">
           <span class="as-field-label">Where to look</span>
           <div class="as-seg" role="radiogroup" aria-label="Where to look">
@@ -524,6 +526,8 @@ window.MathJax = {
           </div>
           <div class="as-actions"><button type="button" class="btn btn-primary io-back io-lv">Back to the image</button><button type="button" class="btn btn-primary io-shot" title="Pauses the animation and saves the frame on screen">Download PNG</button><button type="button" class="btn btn-primary io-sheet" title="Saves this result, its numbers, the file hashes, and still frames as a PDF">Download report (PDF)</button><button type="button" class="btn btn-primary io-gif">Download GIF</button></div>
         </div>
+        <div class="io-kinds" role="group" aria-label="Kinds of result" hidden=""></div>
+        <div class="io-matrix" hidden=""></div>
         <div class="io-list"><div class="as-seg" role="radiogroup" aria-label="Results"></div></div>
         <div class="as-stats"></div>
         <canvas class="io-canvas" role="img" width="1280" height="800"></canvas>
@@ -540,7 +544,12 @@ window.MathJax = {
 <script src="image-overlap/gif.js?v=65753e1a"></script>
 <script src="image-overlap/sheet.js?v=e811ef8c"></script>
 <script src="image-overlap/provenance.js?v=ff0e5bcd"></script>
-<script src="image-overlap/overlap.js?v=a81f4ce3"></script>
+<script src="image-overlap/overlap.js?v=3569b166"></script>
+<section id="one-check-one-list" class="level2">
+<h2 class="anchored" data-anchor-id="one-check-one-list">One check, one list</h2>
+<p>The <em>Check</em> tab runs every check on every image and puts what it finds in one list. Buttons above the list show one kind of result at a time: duplicates, backgrounds, bands, filled areas, or seams and breaks. <em>What to check</em> runs only one group of checks when you want a faster answer.</p>
+<p>With three or more images, a grid shows every pair of images. The numbers match the numbers on the thumbnails, and the diagonal stands for what was found within one image. A filled square has results. Click it to see only those, and click it again to see everything.</p>
+</section>
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
@@ -562,9 +571,9 @@ window.MathJax = {
 <li><em>Match brightness and contrast</em> adjusts the moving piece so that its grays look like those of the still one, since copies are often lightened or darkened. It uses one tone curve for the whole piece, so it can change how dark something looks but not its shape. Turn it off to see the original values.</li>
 </ul>
 </section>
-<section id="western-blots" class="level2">
-<h2 class="anchored" data-anchor-id="western-blots">Western blots</h2>
-<p>This tab runs these checks on every image: shared backgrounds, repeated bands, painted areas, low-grain areas, faint breaks in the background, and the seams and blacked-out areas described under <a href="#discontinuities">Discontinuities</a>.</p>
+<section id="backgrounds-bands-and-filled-areas" class="level2">
+<h2 class="anchored" data-anchor-id="backgrounds-bands-and-filled-areas">Backgrounds, bands, and filled areas</h2>
+<p>These checks were built for Western blots, but they run on every image: shared backgrounds, repeated bands, painted areas, low-grain areas, faint breaks in the background, and the seams and blacked-out areas described under <a href="#discontinuities">Discontinuities</a>. The band check only reports something where it finds band-like shapes.</p>
 <section id="shared-backgrounds" class="level3">
 <h3 class="anchored" data-anchor-id="shared-backgrounds">Shared backgrounds</h3>
 <p>Two blots can have different bands and still share the same background. This is hard to see, because the background of a blot is usually a nearly even gray. It becomes visible when the black point is raised and the white point is lowered, which spreads those few grays over the full range from black to white.</p>
@@ -617,7 +626,7 @@ window.MathJax = {
 <section id="faint-breaks" class="level3">
 <h3 class="anchored" data-anchor-id="faint-breaks">Faint breaks</h3>
 <p>A patch pasted over the background, or a box painted in a gray that is close but not equal, leaves a straight edge where the background shifts by a few gray levels. The shift is too small to see until the contrast is raised. The app looks for straight horizontal and vertical lines where the background on one side is slightly but consistently lighter than on the other, and gives more weight to two lines that meet at a corner. The arrow follows the line in the animation, as it does for a seam.</p>
-<p>The same check runs in the Discontinuities tab. In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.</p>
+<p>In a nearly black field, such as a fluorescence image, the steps are smaller than one gray level, so the app first lifts the brightest color channel, as lowering the white point would do. There it keeps only long lines that stop inside the field, because compression leaves short steps of its own in dark areas.</p>
 <p>A membrane that was cut, the edge of a film, and two exposures placed side by side leave the same kind of line, and so do the tiles of a stitched microscope image, so a break tells you where to look and not what happened. Breaks with a gradual edge are missed, and so are steps that are small next to the grain of the film. Heavy JPEG compression leaves a small step of its own at every eighth row and column. Where those steps are strong, a faint line that falls on that grid can’t be told from the edge of a block, and it is not reported.</p>
 <p>Paint that is textured or copied from another part of the film will be missed, and so will pure white. Paint that is blurred or brushed on in several close grays doesn’t hold one exact value, and neither does a painted area in a small, heavily compressed image. Those are left to the <a href="#low-grain-areas">low-grain check</a>, which finds them only when the film around them still has clear grain. The <em>Noise</em> view in the <a href="#enhance">Enhance</a> tab shows such areas as dark patches. If you box an area, the app reports any large flat fill inside it.</p>
 </section>
@@ -636,7 +645,7 @@ window.MathJax = {
 <p>The tiles give the position of each line in pixels of the file you added, counted from the left or the top of the image, and for a faint break they say which side is lighter. For a page of a PDF, the position is counted in the picture of that page shown in the list, which is the part of the page that holds its figures.</p>
 <section id="filled-areas" class="level3">
 <h3 class="anchored" data-anchor-id="filled-areas">Filled areas</h3>
-<p>The edge of a filled area is a discontinuity too, so this tab also runs the <a href="#painted-areas">painted-area check</a> and the <a href="#low-grain-areas">low-grain check</a> on every image, whether or not it is a blot. A second check looks for blacked-out areas in dark images such as fluorescence micrographs.</p>
+<p>The edge of a filled area is a discontinuity too, so the seam check also runs the <a href="#painted-areas">painted-area check</a> and the <a href="#low-grain-areas">low-grain check</a> on every image, whether or not it is a blot. A second check looks for blacked-out areas in dark images such as fluorescence micrographs.</p>
 <p>The background of a fluorescence image is dim, but it is rarely pure black, and it has grain. If someone draws a shape around the cells and fills everything outside it with black, the grain stops at a sharp edge, and every pixel past the edge is exactly zero. A background that the camera or a contrast setting clipped to black looks different. It fades out, so the pixels beside the black area are a scatter of zeros and near-zeros. The app follows the edge of each large pure-black area and counts the places where the background just outside is already at its full dim level, stays level farther out, and holds almost no zeros. The animation raises the contrast so that the dim background shows, then colors the black area cyan.</p>
 <p>Some sharp edges of this kind are ordinary, and the app leaves them out:</p>
 <ul>
@@ -665,7 +674,7 @@ window.MathJax = {
 </section>
 <section id="ai-detection" class="level2">
 <h2 class="anchored" data-anchor-id="ai-detection">AI detection</h2>
-<p>This tab reads what a file says about its own origin. It doesn’t look at the pixels, and it can’t tell whether an unlabeled image is real. Add the original file. A screenshot or a pasted image carries none of this.</p>
+<p>This tab reads what a file says about its own origin. Every image file is read as it is added, and one that carries an AI label gets a small tag on its thumbnail. It doesn’t look at the pixels, and it can’t tell whether an unlabeled image is real. Add the original file. A screenshot or a pasted image carries none of this.</p>
 <ul>
 <li><em>Content Credentials</em> (<a href="https://c2pa.org/">C2PA</a>) are a signed record inside the file that names the program that made it and the steps taken. Several of the large image generators and editors attach them. The app shows who the record is signed for, the program that wrote it, and the recorded steps.</li>
 <li><em>Source type</em> is a standard IPTC field, found in Content Credentials and in ordinary XMP metadata. The value <code>trainedAlgorithmicMedia</code> means the image came from a generative model. <code>compositeWithTrainedAlgorithmicMedia</code> means part of it did, as after a generative fill.</li>
