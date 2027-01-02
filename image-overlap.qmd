@@ -15,7 +15,7 @@ resources:
   - artifact-simulator/simulator.css
 ---
 
-Add images or the PDF of a paper to check them for duplicated pieces, shared backgrounds, repeated bands, filled areas, seams, and AI labels. A result is a reason to look closer and not proof of misconduct, and everything runs in your browser, so your files are never uploaded.
+Add images or the PDF of a paper to check them for duplicated pieces, shared backgrounds, filled areas, seams, and AI labels. A result is a reason to look closer and not proof of misconduct, and everything runs in your browser, so your files are never uploaded.
 
 ```{=html}
 <link rel="stylesheet" href="artifact-simulator/simulator.css">
@@ -89,7 +89,7 @@ Add images or the PDF of a paper to check them for duplicated pieces, shared bac
           <select id="io-run" class="io-run">
             <option value="all" selected>Everything</option>
             <option value="copies">Duplicated pieces only</option>
-            <option value="blots">Backgrounds, bands, filled areas, and seams</option>
+            <option value="blots">Backgrounds, filled areas, and seams</option>
             <option value="splices">Seams and filled areas only</option>
           </select>
         </div>
@@ -176,7 +176,7 @@ Add images or the PDF of a paper to check them for duplicated pieces, shared bac
 
 ## One check, one list
 
-The *Check* tab runs every check on every image and puts what it finds in one list. Buttons above the list show one kind of result at a time: duplicates, backgrounds, bands, filled areas, or seams and breaks. *What to check* runs only one group of checks when you want a faster answer.
+The *Check* tab runs every check on every image and puts what it finds in one list. Buttons above the list show one kind of result at a time: duplicates, backgrounds, filled areas, or seams and breaks. *What to check* runs only one group of checks when you want a faster answer.
 
 With three or more images, a grid shows every pair of images. The numbers match the numbers on the thumbnails, and the diagonal stands for what was found within one image. A filled square has results. Click it to see only those, and click it again to see everything.
 
@@ -198,7 +198,7 @@ Each animation starts with the image as it is. Then the matching pieces are outl
 - *Likely harmless matches* are kept out of the results unless you ask to see them. These are repeated text, frames, and plots, the color channels of one microscope field (such as DAPI and the merged image), magnified insets, and weak matches between small, smooth pieces. Two different blot bands often line up well, so a piece under 10,000 square pixels with fewer than 40 matched points has to correlate at .996 or better to be listed (.999 with fewer than 8 points). The sorting can be wrong, so look through them if you suspect a figure.
 - *Match brightness and contrast* adjusts the moving piece so that its grays look like those of the still one, since copies are often lightened or darkened. It uses one tone curve for the whole piece, so it can change how dark something looks but not its shape. Turn it off to see the original values.
 
-## Backgrounds, bands, and filled areas
+## Backgrounds and filled areas
 
 These checks were built for Western blots, but they run on every image: shared backgrounds, repeated bands, painted areas, low-grain areas, faint breaks in the background, and the seams and blacked-out areas described under [Discontinuities](#discontinuities). The band check only reports something where it finds band-like shapes.
 
@@ -220,6 +220,8 @@ When several images share a background, the app links them into one group and sh
 The comparison depends on faint grain, so use the original files. Heavy JPEG compression, blurring, and strong contrast adjustment can erase the grain, and then a shared background can't be found. A shared background can also be legitimate. One membrane is often exposed more than once or probed for several proteins, so check whether the images are described as separate experiments.
 
 ### Repeated bands
+
+A repeated band is listed with the duplicates, as a match like any other. When a duplicated piece was already found between the same two images, the band is not listed again. The band comparison runs when *What to check* is set to *Everything* or to *Backgrounds, filled areas, and seams*.
 
 One band can stand in for another lane, or for another blot, and it is often flipped, rotated, resized, or darkened first. The app finds the dark bands in every panel and compares each one with all the others, right side up, mirrored, and upside down.
 

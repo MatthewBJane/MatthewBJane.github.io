@@ -353,6 +353,10 @@
       return true;
     });
     rest = rest.filter(function (m, k) { return !gone[k]; });
+    // a repeated band between two images is the same finding as a duplicated piece between them: keep the duplicate
+    rest = rest.filter(function (m) { return type(m) !== "band" || !dup.some(function (c) { return !WHY[c.kind] && ((c.a === m.a && c.b === m.b) || (c.a === m.b && c.b === m.a)); }); });
+    dup = dup.filter(function (c) { return !WHY[c.kind]; }).concat(rest.filter(function (m) { return type(m) === "band"; }), dup.filter(function (c) { return WHY[c.kind]; }));
+    rest = rest.filter(function (m) { return type(m) !== "band"; });
     // the weakest kind of filled area goes last
     return dup.concat(rest.filter(function (m) { return !m.hint; }), rest.filter(function (m) { return m.hint; }));
   }
@@ -364,16 +368,16 @@
     inset: "One piece is a magnified version of the other in the same figure, so it may be a labeled inset.",
     alike: "The two pieces are small and smooth, with few details to match on, and the correlation is not high enough for so little. Two different bands or two plain areas often come out this alike, so this is a weak match."
   };
-  var KINDS = [["copy", "Duplicates"], ["background", "Backgrounds"], ["band", "Bands"], ["paint", "Filled areas"], ["seam", "Seams and breaks"]];
+  var KINDS = [["copy", "Duplicates"], ["background", "Backgrounds"], ["paint", "Filled areas"], ["seam", "Seams and breaks"]];
   function finish(list) {
     all = list; cur = 0;
     var odd = all.filter(function (m) { return !WHY[m.kind]; }), rest = all.length - odd.length, base = extra ? all : odd, n = {};
-    base.forEach(function (m) { var y = type(m); n[y] = (n[y] || 0) + 1; });
+    base.forEach(function (m) { var y = group(m); n[y] = (n[y] || 0) + 1; });
     if (only && !n[only]) only = "";
     // With three or more images: a grid with one square for each pair, and the diagonal for what was found within one image.
     // A filled square has results and can be clicked to see only those.
     function ends(m) { var a = m.a !== undefined ? m.a : m.pic, b = m.b !== undefined ? m.b : m.pic; return a <= b ? [a, b] : [b, a]; }
-    var grid = $(".io-matrix"), P = pics.length, tally = {}, kept = only ? base.filter(function (m) { return type(m) === only; }) : base;
+    var grid = $(".io-matrix"), P = pics.length, tally = {}, kept = only ? base.filter(function (m) { return group(m) === only; }) : base;
     kept.forEach(function (m) { var e = ends(m), k = e[0] + "_" + e[1]; tally[k] = (tally[k] || 0) + 1; });
     if (pair && !tally[pair[0] + "_" + pair[1]]) pair = null;
     grid.hidden = P < 3 || !kept.length;
@@ -487,7 +491,7 @@
     $(".io-say").textContent = text; canvas.setAttribute("aria-label", "Animation. " + text);
     $(".io-list").hidden = found.length < 2;
     var count = {};
-    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), n = y === "seam" && f.faint ? "break" : y, c = count[n] = (count[n] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? (f.faint ? "Break " : "Seam ") + c : y === "paint" ? (f.hint ? "Smooth area" : f.dark ? "Blacked out" : f.soft ? "Low grain" : "Painted") + (pics.length > 1 ? " (image " + (f.pic + 1) + ")" : "") : y === "band" ? "Band " + c : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
+    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), n = y === "seam" && f.faint ? "break" : y === "band" ? "copy" : y, c = count[n] = (count[n] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? (f.faint ? "Break " : "Seam ") + c : y === "paint" ? (f.hint ? "Smooth area" : f.dark ? "Blacked out" : f.soft ? "Low grain" : "Painted") + (pics.length > 1 ? " (image " + (f.pic + 1) + ")" : "") : y === "band" ? "Match " + c : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
     $(".io-whole").hidden = seam || what === "paint" || what === "band" || m.a === m.b;
     build();
   }
@@ -506,7 +510,9 @@
     var c = Math.cos(th), n = Math.sin(th);
     return { th: th, a: s * Math.hypot(M[0], M[3]), b: c * M[1] + n * M[4], d: -n * M[1] + c * M[4] };
   }
-    function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : m.kind === "background" || m.kind === "field" ? "background" : "copy"; }
+    // A repeated band is a duplicate like any other: it is listed and filtered with them. Only its animation differs.
+  function group(m) { var y = type(m); return y === "band" ? "copy" : y; }
+  function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : m.kind === "background" || m.kind === "field" ? "background" : "copy"; }
   /* ---------- AI detection: what the file itself says about where it came from ---------- */
   var HEAD = { ai: "Labeled as AI-generated", edit: "Labeled as edited with AI", maker: "Matches the name of an AI tool, with no explicit AI label", cred: "Has Content Credentials, with no AI label", camera: "No AI label. Camera details present", none: "No AI label or provenance data found" };
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }

@@ -390,7 +390,7 @@ window.MathJax = {
 </header>
 
 
-<p>Add images or the PDF of a paper to check them for duplicated pieces, shared backgrounds, repeated bands, filled areas, seams, and AI labels. A result is a reason to look closer and not proof of misconduct, and everything runs in your browser, so your files are never uploaded.</p>
+<p>Add images or the PDF of a paper to check them for duplicated pieces, shared backgrounds, filled areas, seams, and AI labels. A result is a reason to look closer and not proof of misconduct, and everything runs in your browser, so your files are never uploaded.</p>
 <link rel="stylesheet" href="artifact-simulator/simulator.css?v=5a5487e9">
 <link rel="stylesheet" href="image-overlap/overlap.css?v=9cd32c56">
 <div class="as-app sim-page" id="io-app" data-tab="copies">
@@ -462,7 +462,7 @@ window.MathJax = {
           <select id="io-run" class="io-run">
             <option value="all" selected="">Everything</option>
             <option value="copies">Duplicated pieces only</option>
-            <option value="blots">Backgrounds, bands, filled areas, and seams</option>
+            <option value="blots">Backgrounds, filled areas, and seams</option>
             <option value="splices">Seams and filled areas only</option>
           </select>
         </div>
@@ -544,10 +544,10 @@ window.MathJax = {
 <script src="image-overlap/gif.js?v=65753e1a"></script>
 <script src="image-overlap/sheet.js?v=e811ef8c"></script>
 <script src="image-overlap/provenance.js?v=ff0e5bcd"></script>
-<script src="image-overlap/overlap.js?v=8ca7c285"></script>
+<script src="image-overlap/overlap.js?v=cd0a870f"></script>
 <section id="one-check-one-list" class="level2">
 <h2 class="anchored" data-anchor-id="one-check-one-list">One check, one list</h2>
-<p>The <em>Check</em> tab runs every check on every image and puts what it finds in one list. Buttons above the list show one kind of result at a time: duplicates, backgrounds, bands, filled areas, or seams and breaks. <em>What to check</em> runs only one group of checks when you want a faster answer.</p>
+<p>The <em>Check</em> tab runs every check on every image and puts what it finds in one list. Buttons above the list show one kind of result at a time: duplicates, backgrounds, filled areas, or seams and breaks. <em>What to check</em> runs only one group of checks when you want a faster answer.</p>
 <p>With three or more images, a grid shows every pair of images. The numbers match the numbers on the thumbnails, and the diagonal stands for what was found within one image. A filled square has results. Click it to see only those, and click it again to see everything.</p>
 </section>
 <section id="choosing-where-to-look" class="level2">
@@ -571,8 +571,8 @@ window.MathJax = {
 <li><em>Match brightness and contrast</em> adjusts the moving piece so that its grays look like those of the still one, since copies are often lightened or darkened. It uses one tone curve for the whole piece, so it can change how dark something looks but not its shape. Turn it off to see the original values.</li>
 </ul>
 </section>
-<section id="backgrounds-bands-and-filled-areas" class="level2">
-<h2 class="anchored" data-anchor-id="backgrounds-bands-and-filled-areas">Backgrounds, bands, and filled areas</h2>
+<section id="backgrounds-and-filled-areas" class="level2">
+<h2 class="anchored" data-anchor-id="backgrounds-and-filled-areas">Backgrounds and filled areas</h2>
 <p>These checks were built for Western blots, but they run on every image: shared backgrounds, repeated bands, painted areas, low-grain areas, faint breaks in the background, and the seams and blacked-out areas described under <a href="#discontinuities">Discontinuities</a>. The band check only reports something where it finds band-like shapes.</p>
 <section id="shared-backgrounds" class="level3">
 <h3 class="anchored" data-anchor-id="shared-backgrounds">Shared backgrounds</h3>
@@ -591,6 +591,7 @@ window.MathJax = {
 </section>
 <section id="repeated-bands" class="level3">
 <h3 class="anchored" data-anchor-id="repeated-bands">Repeated bands</h3>
+<p>A repeated band is listed with the duplicates, as a match like any other. When a duplicated piece was already found between the same two images, the band is not listed again. The band comparison runs when <em>What to check</em> is set to <em>Everything</em> or to <em>Backgrounds, filled areas, and seams</em>.</p>
 <p>One band can stand in for another lane, or for another blot, and it is often flipped, rotated, resized, or darkened first. The app finds the dark bands in every panel and compares each one with all the others, right side up, mirrored, and upside down.</p>
 <p>Bands in neighboring lanes look alike by nature, so likeness alone proves little. The app lines up each pair as exactly as it can. It reports the pair only if the two match much better than a band matches its own mirror image. A smooth oval band matches its mirror image almost perfectly, so it can’t be told apart from other smooth ovals and is not reported. An odd notch, tail, or tilt that shows up twice is what counts.</p>
 <ul>
