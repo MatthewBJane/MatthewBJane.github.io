@@ -11,7 +11,7 @@
   var all = [], extra = false, tab = "all", scope = "all", boxes = [], look = 0, loading = 0, blank = 0, cut = "", unsized = 0, run = "all", only = "", pair = null;
   // which checks run in the Check tab: everything, or one family to save time. The blot family includes the seam family.
   function does(x) { return tab === "all" && (run === "all" ? x !== "splices" : run === x); }
-  var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true, tight: true, values: true, hint: true };
+  var opt = { mode: "subtract", whole: true, zoom: true, level: true, panels: true, boost: true, tight: true, values: true };
   var canvas = $(".io-canvas"), ctx = canvas.getContext("2d"), pick = $(".io-pick"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- loading ---------- */
@@ -284,7 +284,7 @@
     search();
   }
   function so() { var n = partial.filter(function (m) { return m.kind !== "field" && !WHY[m.kind]; }).length; return n ? " " + n + (n > 1 ? " results" : " result") + " so far." : ""; }
-  // The small trained model that looks again where the rules found no filled area. Its weights are fetched once, when first needed.
+  // The back-up check for filled areas, used where the rules found none. Its weights are fetched once, when first needed.
   var hint = null, hintAsked = false;
   function loadHint() {
     hintAsked = true;
@@ -296,7 +296,7 @@
   function search() {
     halt(); clearResults(); if (!pics.length) return;
     app.classList.add("is-busy"); say("Searching…");
-    if (!hintAsked && opt.hint !== false && run !== "copies") { var then = pics.length; loadHint().then(function () { if (pics.length === then) search(); }); return; }
+    if (!hintAsked && run !== "copies") { var then = pics.length; loadHint().then(function () { if (pics.length === then) search(); }); return; }
     var src = "var E = (" + OverlapEngine.toString() + ")();\nonmessage = function (e) { try { postMessage({ done: E.run(e.data, function (t, m) { postMessage(m ? { some: m } : { say: t }); }) }); } catch (x) { postMessage({ fail: String(x) }); } };";
     var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" })), oops = "Something went wrong while comparing the images. Smaller images may work.";
     // Each family of checks gets its own worker. Comparing many images for duplicates is split between several more,
@@ -326,7 +326,7 @@
       w.onerror = function () { if (failed) return; failed = true; stopAll(); say(oops, true); };
       var job = { mode: J.mode, pics: data, panels: opt.panels, boxes: scope === "boxes" ? boxes : [], pages: pics.map(function (p) { return p.page || null; }) };
       if (J.share) job.share = J.share;
-      if (hint && opt.hint !== false && J.mode !== "copies") job.hint = hint;
+      if (hint && J.mode !== "copies") job.hint = hint;
       w.postMessage(job, k === jobs.length - 1 ? data.map(function (d) { return d.data.buffer; }) : []);
     });
   }
@@ -351,7 +351,7 @@
       return true;
     });
     rest = rest.filter(function (m, k) { return !gone[k]; });
-    // suggestions from the trained model are weaker than any rule, so they go last
+    // the weakest kind of filled area goes last
     return dup.concat(rest.filter(function (m) { return !m.hint; }), rest.filter(function (m) { return m.hint; }));
   }
   // Matches with an everyday explanation stay out of the way until someone asks for them.
@@ -361,16 +361,16 @@
     channels: "The two pieces differ in color, so they may be separate channels, or a channel and the merged image, of the same field.",
     inset: "One piece is a magnified version of the other in the same figure, so it may be a labeled inset."
   };
-  var KINDS = [["copy", "Duplicates"], ["background", "Backgrounds"], ["band", "Bands"], ["paint", "Filled areas"], ["seam", "Seams and breaks"], ["hint", "Suggestions"]];
+  var KINDS = [["copy", "Duplicates"], ["background", "Backgrounds"], ["band", "Bands"], ["paint", "Filled areas"], ["seam", "Seams and breaks"]];
   function finish(list) {
     all = list; cur = 0;
     var odd = all.filter(function (m) { return !WHY[m.kind]; }), rest = all.length - odd.length, base = extra ? all : odd, n = {};
-    base.forEach(function (m) { var y = group(m); n[y] = (n[y] || 0) + 1; });
+    base.forEach(function (m) { var y = type(m); n[y] = (n[y] || 0) + 1; });
     if (only && !n[only]) only = "";
     // With three or more images: a grid with one square for each pair, and the diagonal for what was found within one image.
     // A filled square has results and can be clicked to see only those.
     function ends(m) { var a = m.a !== undefined ? m.a : m.pic, b = m.b !== undefined ? m.b : m.pic; return a <= b ? [a, b] : [b, a]; }
-    var grid = $(".io-matrix"), P = pics.length, tally = {}, kept = only ? base.filter(function (m) { return group(m) === only; }) : base;
+    var grid = $(".io-matrix"), P = pics.length, tally = {}, kept = only ? base.filter(function (m) { return type(m) === only; }) : base;
     kept.forEach(function (m) { var e = ends(m), k = e[0] + "_" + e[1]; tally[k] = (tally[k] || 0) + 1; });
     if (pair && !tally[pair[0] + "_" + pair[1]]) pair = null;
     grid.hidden = P < 3 || !kept.length;
@@ -446,8 +446,8 @@
     var m = found[i], what = type(m), seam = what === "seam", tiles, text, b = m.box, P = pics[m.pic === undefined ? m.a : m.pic], h = seam || what === "paint" ? null : back(m), span = b ? px(b[2] - b[0], P) + " × " + px(b[3] - b[1], P) + " px" : "";
     app.dataset.show = what;
     if (what === "paint" && m.hint) {
-      tiles = [["Suggested area", (100 * m.share).toFixed(m.share < 0.1 ? 1 : 0) + "% of image"], ["Spans", span], ["Found by", "Trained model"], ["Model score", Math.round(100 * m.sure) + " of 100"], ["Rule-based checks", "Found nothing here"]];
-      text = "This is a suggestion, and it is weaker than the other results. None of the rule-based checks found a filled area in " + (pics.length > 1 ? pics[m.pic].name : "this image") + ". A small trained model then looked again and marked the cyan area" + (m.parts > 1 ? "s" : "") + " as looking like background that was painted or smoothed over. The model has no measurement to show for it, and it can be wrong about areas that are smooth for ordinary reasons, such as an overexposed region, a blurred background, heavy compression, or a drawn shape. Look at the area in the Enhance tab before you read anything into it.";
+      tiles = [["Smooth area", (100 * m.share).toFixed(m.share < 0.1 ? 1 : 0) + "% of image"], ["Spans", span], ["Gray level", "about " + m.tones[0]], ["Strength", "Weak"]];
+      text = "The cyan area" + (m.parts > 1 ? "s" : "") + (pics.length > 1 ? " of " + pics[m.pic].name : "") + " look" + (m.parts > 1 ? "" : "s") + " like background that was painted or smoothed over. This is a weak result. The area is not one exact value, and its grain was not low enough for the stricter checks. Areas that are smooth for ordinary reasons can look the same, such as an overexposed region, a blurred background, heavy compression, or a drawn shape. Look at the area in the Enhance tab before you read anything into it.";
     } else if (what === "paint" && m.dark) {
       tiles = [["Blacked-out area", (100 * m.share).toFixed(m.share < 0.1 ? 1 : 0) + "% of image"], ["Spans", span], ["Value inside", "0 (pure black)"], ["Background beside it", "about " + (m.level < 3 ? m.level.toFixed(1) : Math.round(m.level)) + " of 255"]];
       text = "The cyan area" + (pics.length > 1 ? " of " + pics[m.pic].name : "") + " is pure black, and it ends at a sharp edge. The background on the other side of that edge is dim but not black" + (m.low ? ", by only a level or two, so this is a weak result" : "") + ". A shape drawn around the cells, with everything outside it filled in black, looks like this. So does a picture that was cut out along a shape, or software that sets everything below a threshold to black, so check how the image was prepared.";
@@ -484,7 +484,7 @@
     $(".io-say").textContent = text; canvas.setAttribute("aria-label", "Animation. " + text);
     $(".io-list").hidden = found.length < 2;
     var count = {};
-    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), n = y === "seam" && f.faint ? "break" : y, c = count[n] = (count[n] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? (f.faint ? "Break " : "Seam ") + c : y === "paint" ? (f.hint ? "Suggestion" : f.dark ? "Blacked out" : f.soft ? "Low grain" : "Painted") + (pics.length > 1 ? " (image " + (f.pic + 1) + ")" : "") : y === "band" ? "Band " + c : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
+    $(".io-list .as-seg").innerHTML = found.map(function (f, k) { var y = type(f), n = y === "seam" && f.faint ? "break" : y, c = count[n] = (count[n] || 0) + 1; return '<label><input type="radio" name="io-m" value="' + k + '"' + (k === i ? " checked" : "") + ">" + (y === "seam" ? (f.faint ? "Break " : "Seam ") + c : y === "paint" ? (f.hint ? "Smooth area" : f.dark ? "Blacked out" : f.soft ? "Low grain" : "Painted") + (pics.length > 1 ? " (image " + (f.pic + 1) + ")" : "") : y === "band" ? "Band " + c : y === "background" ? "Background " + (f.a === f.b ? (pics.length > 1 ? "within " + (f.a + 1) : c) : pics.length > 2 ? (f.a + 1) + " and " + (f.b + 1) : c) : "Match " + c) + "</label>"; }).join("");
     $(".io-whole").hidden = seam || what === "paint" || what === "band" || m.a === m.b;
     build();
   }
@@ -503,8 +503,7 @@
     var c = Math.cos(th), n = Math.sin(th);
     return { th: th, a: s * Math.hypot(M[0], M[3]), b: c * M[1] + n * M[4], d: -n * M[1] + c * M[4] };
   }
-  function group(m) { return m.hint ? "hint" : type(m); }
-  function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : m.kind === "background" || m.kind === "field" ? "background" : "copy"; }
+    function type(m) { return m.kind === "paint" ? "paint" : m.turned !== undefined ? "seam" : m.kind === "band" ? "band" : m.kind === "background" || m.kind === "field" ? "background" : "copy"; }
   /* ---------- AI detection: what the file itself says about where it came from ---------- */
   var HEAD = { ai: "Labeled as AI-generated", edit: "Labeled as edited with AI", maker: "Matches the name of an AI tool, with no explicit AI label", cred: "Has Content Credentials, with no AI label", camera: "No AI label. Camera details present", none: "No AI label or provenance data found" };
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
@@ -826,7 +825,7 @@
     });
     return out;
   }
-  function fileName() { return "image-" + (scene.enh ? "enhanced" : scene.seam ? (scene.seam.faint ? "faint-break" : "seam") : scene.paint ? (scene.paint.hint ? "suggested-area" : scene.paint.dark ? "blacked-out-area" : scene.paint.soft ? "low-grain-area" : "painted-area") : (type(scene.m) === "band" ? "band-" : type(scene.m) === "background" ? "background-" : "duplicate-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : ""); }
+  function fileName() { return "image-" + (scene.enh ? "enhanced" : scene.seam ? (scene.seam.faint ? "faint-break" : "seam") : scene.paint ? (scene.paint.hint ? "smooth-area" : scene.paint.dark ? "blacked-out-area" : scene.paint.soft ? "low-grain-area" : "painted-area") : (type(scene.m) === "band" ? "band-" : type(scene.m) === "background" ? "background-" : "duplicate-") + opt.mode) + (found.length > 1 ? "-" + (cur + 1) : ""); }
   function saveGif() {
     var b = $(".io-gif"), W = scene.enh ? 640 : 540, H = Math.round(W / scene.ar), c = newCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true }), list = frames(), i = 0, me = scene, was = playing;
     function grab(t) { draw(g, W, H, t); return g.getImageData(0, 0, W, H).data; }
@@ -866,7 +865,7 @@
       var used = [], B = [], k, shown = Math.min(clock, scene.total || clock), rest = scene.rest !== undefined ? scene.rest : shown;
       [m.a, m.b, m.pic].concat(scene.enh ? [pics.indexOf(lev.pic)] : []).forEach(function (i) { if (i !== undefined && i >= 0 && pics[i] && used.indexOf(pics[i]) < 0) used.push(pics[i]); });
       var label = app.querySelector(".io-list input:checked"); label = label && label.parentNode ? label.parentNode.textContent.trim() : "";
-      B.push({ pair: ["Check", (tab === "levels" ? "Enhance" : (found[cur].hint ? "Suggestion from the trained model" : NAMED[type(found[cur])])) + (label ? ", " + label : "")] });
+      B.push({ pair: ["Check", (tab === "levels" ? "Enhance" : NAMED[type(found[cur])]) + (label ? ", " + label : "")] });
       for (k = 0; k < used.length; k++) { var p = used[k], h = p.file ? await digest(p.file) : ""; B.push({ pair: [used.length > 1 ? "Image " + (k + 1) : "Image", p.name + (p.from ? " (" + p.from + (p.shrunk ? ", reduced to " + p.w + " × " + p.h + " for the check" : "") + ")" : "")] }); if (h) B.push({ pair: ["SHA-256", h] }); else B.push({ pair: ["SHA-256", "Not available. This picture did not come from a file."] }); }
       B.push({ pair: ["Report made", d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes())] });
       B.push({ p: "This sheet records one result of an automatic check. It has not been reviewed by a person. A result is a reason to look closely at the images and to ask the authors, and it does not show how or why the feature arose. Many such features have ordinary explanations. The SHA-256 value identifies the exact file that was read.", gray: 0.25 });
@@ -1119,7 +1118,7 @@
     else if (t.name === "io-what") opt.whole = t.value === "whole";
     else if (t.dataset.opt) { opt[t.dataset.opt] = t.checked; t.nextElementSibling.textContent = t.checked ? "On" : "Off"; }
     else return;
-    if (t.dataset.opt === "panels" || t.dataset.opt === "hint") { if (!loading) begin(); return; }
+    if (t.dataset.opt === "panels") { if (!loading) begin(); return; }
     if (scene) build();
   });
   new MutationObserver(function () { if (scene && !playing) draw(ctx, canvas.width, canvas.height, clock); if (app.classList.contains("has-levels")) paintLevels(); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });

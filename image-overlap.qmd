@@ -111,7 +111,6 @@ Add images or the PDF of a paper to check them for duplicated pieces, shared bac
         <div class="io-opt"><span id="io-l1">Zoom in</span><label class="as-switch"><input type="checkbox" data-opt="zoom" aria-labelledby="io-l1" checked><span>On</span></label></div>
         <div class="io-opt io-pair"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked><span>On</span></label></div>
         <div class="io-opt io-bg"><span id="io-l4">Tighten black and white points</span><label class="as-switch"><input type="checkbox" data-opt="tight" aria-labelledby="io-l4" checked><span>On</span></label></div>
-        <div class="io-opt io-seamy"><span id="io-l8">Suggestions from the trained model</span><label class="as-switch"><input type="checkbox" data-opt="hint" aria-labelledby="io-l8" checked><span>On</span></label></div>
         <div class="io-opt io-seamy"><span id="io-l3">Boost contrast at seams</span><label class="as-switch"><input type="checkbox" data-opt="boost" aria-labelledby="io-l3" checked><span>On</span></label></div>
       </div>
     </div>
@@ -257,13 +256,7 @@ A brush, a smoothing tool, or a patch that was compressed after it was painted d
 
 This result is more cautious than a painted area, and the app says so. Blur, heavy compression, and software that removes noise can all leave a quiet area with a fairly sharp edge. If compression has flattened the whole background, there is too little grain left to compare, and the check doesn't run. An area that the painted-area check already reported is not reported again.
 
-### Suggestions from a trained model
-
-The painted-area and low-grain checks are rules. They look for one exact value, or for far less grain than the film beside the area. Paint that was brushed on, smoothed, or compressed afterward can pass both. So when the rules find no filled area in an image, a small trained model looks at it again.
-
-The model is a convolutional network with about 29,000 weights. It runs in your browser like everything else, and nothing is uploaded. It was trained on examples of painted and unpainted images, including open figures with areas painted in by a script. It marks 8-pixel cells that look painted, and an area is reported when at least 30 touching cells are marked inside a picture panel.
-
-What it finds is listed as a *Suggestion*, after the other results. A suggestion is weaker than a rule-based result. The model gives a score and no measurement, and it can mark areas that are smooth for ordinary reasons, such as an overexposed region, a blurred background, heavy compression, or a drawn shape. Check the area in the Enhance tab. The model is skipped for images over 4.2 megapixels, and you can switch it off with *Suggestions from the trained model*.
+When neither check finds anything in an image, a last pass looks for areas that resemble painted or smoothed background. What it finds is listed as a *Smooth area*. This is the weakest of the filled-area results, so look at the area in the Enhance tab.
 
 ### Faint breaks
 

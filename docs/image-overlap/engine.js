@@ -1745,7 +1745,7 @@ function OverlapEngine() {
         var only = mine.length ? mine.map(function (b) { return b.box; }) : null, q = painted(p, only), z = lowGrain(p, only, q); if (q) { q.pic = i; got.push(q); say(null, got); }
         if (z) { z.pic = i; got.push(z); say(null, got); }
         q = blackout(p, only); if (q) { q.pic = i; got.push(q); say(null, got); }
-        if (job.hint && !got.some(function (m) { return m.kind === "paint" && m.pic === i; })) { say("Looking again with the trained model" + (N > 1 ? " in picture " + (i + 1) + " of " + N : "")); q = hinted(p, job.hint, only); if (q) { q.pic = i; got.push(q); say(null, got); } }
+        if (job.hint && !got.some(function (m) { return m.kind === "paint" && m.pic === i; })) { say("Attempting back up model"); q = hinted(p, job.hint, only); if (q) { q.pic = i; got.push(q); say(null, got); } }
       });
       var sm = sub("splices").matches;
       return { matches: got.concat(sm), blank: bg.blank, unsized: bg.unsized };
@@ -1761,7 +1761,7 @@ function OverlapEngine() {
         sm.forEach(function (s) { s.pic = i; out.push(s); });
         // areas filled with one flat gray, or blacked out in a dark field: their edges are discontinuities too
         if (job.from !== "blots") { var only = mine.length ? mine.map(function (b) { return b.box; }) : null, flat = painted(p, only); [flat, lowGrain(p, only, flat), blackout(p, only)].forEach(function (q) { if (q) { q.pic = i; q.score = 1e9; fills.push(q); } });
-          if (job.hint && !fills.some(function (q) { return q.pic === i; })) { say("Looking again with the trained model" + (N > 1 ? " in picture " + (i + 1) + " of " + N : "")); var hq = hinted(p, job.hint, only); if (hq) { hq.pic = i; hq.score = 1e8; fills.push(hq); } } }
+          if (job.hint && !fills.some(function (q) { return q.pic === i; })) { say("Attempting back up model"); var hq = hinted(p, job.hint, only); if (hq) { hq.pic = i; hq.score = 1e8; fills.push(hq); } } }
         // faint breaks: edges of pasted or painted patches, too weak for the seam check
         Breaks.find(g, mine.length ? mine.map(function (b) { return b.box; }) : m && m.boxes, p).slice(0, 4).forEach(function (q) {
           if (!sm.some(function (s) { return s.turned === q.turned && Math.abs(s.at - q.at) < 8; })) { q.pic = i; out.push(q); }
