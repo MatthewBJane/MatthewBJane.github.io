@@ -540,11 +540,11 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=ed4da5a6"></script>
+<script src="image-overlap/engine.js?v=8aeb3a70"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
 <script src="image-overlap/sheet.js?v=e811ef8c"></script>
 <script src="image-overlap/provenance.js?v=ff0e5bcd"></script>
-<script src="image-overlap/overlap.js?v=52633fce"></script>
+<script src="image-overlap/overlap.js?v=8ca7c285"></script>
 <section id="one-check-one-list" class="level2">
 <h2 class="anchored" data-anchor-id="one-check-one-list">One check, one list</h2>
 <p>The <em>Check</em> tab runs every check on every image and puts what it finds in one list. Buttons above the list show one kind of result at a time: duplicates, backgrounds, bands, filled areas, or seams and breaks. <em>What to check</em> runs only one group of checks when you want a faster answer.</p>
@@ -553,7 +553,7 @@ window.MathJax = {
 <section id="choosing-where-to-look" class="level2">
 <h2 class="anchored" data-anchor-id="choosing-where-to-look">Choosing where to look</h2>
 <ul>
-<li><em>Everywhere</em> compares every image with itself and with every other image. For a PDF, it takes the pictures stored in the file at their own resolution, which is sharper than the page as drawn, and leaves out pictures that are all plot and text. Where a page has no stored picture, or has one cut into strips, it draws the page and keeps the part with photos or blots. Comparing all of them can take a few minutes for a long paper. You can stop early and see what was found. The app takes up to 40 images at a time. In a PDF it reads the first 80 pages and keeps the 40 largest pictures, and it says so when something was left out.</li>
+<li><em>Everywhere</em> compares every image with itself and with every other image. For a PDF, it takes the pictures stored in the file at their own resolution, which is sharper than the page as drawn, and leaves out pictures that are all plot and text. Where a page has no stored picture, or has one cut into strips, it draws the page and keeps the part with photos or blots. Comparing all of them can take a few minutes for a long paper. You can stop early and see what was found. The app takes up to 40 images at a time, or up to 80 when they are small (under 40 megapixels in all). In a PDF it reads the first 80 pages and keeps the 40 largest pictures, and it says so when something was left out.</li>
 <li><em>Boxed areas</em> looks only for the pieces you draw a box around, or checks only the panels you box for seams. It can find a piece that the automatic search missed. Pick a tight box around something distinctive.</li>
 </ul>
 </section>
@@ -567,7 +567,7 @@ window.MathJax = {
 <li><em>Color</em> codes the two pieces so that agreement and disagreement look different. Where both are dark it turns red, and where both are light it turns cyan. Anything dark in only one piece turns white (cyan piece) or black (magenta piece). Inside the matching area, a copy is red and cyan with no black or white rims around its features.</li>
 <li><em>Correlation</em> is the correlation between the brightness of the two pieces, pixel by pixel, after they are lined up. The match was chosen because its pixels agree, so read this as a description and not as a test. Bands in the same blot often look alike and can reach .97 without being copies, so compare the best match with the next ones on the list.</li>
 <li><em>Skip text and plots</em> limits the search to photos, blots, and other solid panels when the image is a figure on a white page. Without it, repeated labels and axes show up as matches.</li>
-<li><em>Likely harmless matches</em> are kept out of the results unless you ask to see them. These are repeated text, frames, and plots, the color channels of one microscope field (such as DAPI and the merged image), and magnified insets. The sorting can be wrong, so look through them if you suspect a figure.</li>
+<li><em>Likely harmless matches</em> are kept out of the results unless you ask to see them. These are repeated text, frames, and plots, the color channels of one microscope field (such as DAPI and the merged image), magnified insets, and weak matches between small, smooth pieces. Two different blot bands often line up well, so a piece under 10,000 square pixels with fewer than 40 matched points has to correlate at .996 or better to be listed (.999 with fewer than 8 points). The sorting can be wrong, so look through them if you suspect a figure.</li>
 <li><em>Match brightness and contrast</em> adjusts the moving piece so that its grays look like those of the still one, since copies are often lightened or darkened. It uses one tone curve for the whole piece, so it can change how dark something looks but not its shape. Turn it off to see the original values.</li>
 </ul>
 </section>

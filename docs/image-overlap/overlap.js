@@ -100,13 +100,15 @@
     files = Array.prototype.filter.call(files || [], function (f) { return /^image\/|pdf$/.test(f.type) || /\.(png|jpe?g|webp|gif|bmp|tiff?|pdf)$/i.test(f.name); });
     if (!files.length || loading) return;
     halt(); loading = 1; clearResults(); app.classList.add("is-busy"); if (demo) { pics = []; boxes = []; demo = false; }
+    // 40 images at a time, or up to 80 when they are small (under 40 megapixels in all)
+    function room(more) { var px = 0; pics.concat(more || []).forEach(function (p) { px += p.w * p.h; }); return px < 40e6 ? 2 * MANY : MANY; }
     var err = "", over = 0; cut = "";
     for (var i = 0; i < files.length; i++) {
-      if (pics.length >= MANY) { over += files.length - i; break; }           // full: don't read what can't be kept
-      try { var got = await (/pdf$/i.test(files[i].type) || /\.pdf$/i.test(files[i].name) ? readPdf(files[i]) : readImage(files[i])); got.forEach(function (q) { q.file = files[i]; }); if (got.length === 1 && !got[0].page) labelOf(got[0]); if (got.cut) cut = got.cut; over += Math.max(0, pics.length + got.length - MANY); pics = pics.concat(got).slice(0, MANY); }
+      if (pics.length >= room()) { over += files.length - i; break; }           // full: don't read what can't be kept
+      try { var got = await (/pdf$/i.test(files[i].type) || /\.pdf$/i.test(files[i].name) ? readPdf(files[i]) : readImage(files[i])); got.forEach(function (q) { q.file = files[i]; }); if (got.length === 1 && !got[0].page) labelOf(got[0]); if (got.cut) cut = got.cut; over += Math.max(0, pics.length + got.length - room(got)); pics = pics.concat(got).slice(0, room(got)); }
       catch (e) { err = e.message; }
     }
-    if (over) cut = "The app takes " + MANY + " images at a time, so " + (over > 1 ? over + " were" : "one was") + " left out." + (cut ? " " + cut : "");
+    if (over) cut = "The app takes " + room() + " images of this size at a time, so " + (over > 1 ? over + " were" : "one was") + " left out." + (cut ? " " + cut : "");
     loading = 0; app.classList.remove("is-busy"); thumbs();
     if (err) say(err, true); else begin();
   }
@@ -359,7 +361,8 @@
     field: "The shared area is dark or colored, so these may be channels of one microscope field and not the background of a blot.",
     print: "This looks like text, a frame, or part of a plot, which often repeats for ordinary reasons.",
     channels: "The two pieces differ in color, so they may be separate channels, or a channel and the merged image, of the same field.",
-    inset: "One piece is a magnified version of the other in the same figure, so it may be a labeled inset."
+    inset: "One piece is a magnified version of the other in the same figure, so it may be a labeled inset.",
+    alike: "The two pieces are small and smooth, with few details to match on, and the correlation is not high enough for so little. Two different bands or two plain areas often come out this alike, so this is a weak match."
   };
   var KINDS = [["copy", "Duplicates"], ["background", "Backgrounds"], ["band", "Bands"], ["paint", "Filled areas"], ["seam", "Seams and breaks"]];
   function finish(list) {
@@ -393,7 +396,7 @@
     bar.innerHTML = kinds.length < 2 ? "" : [["", "All"]].concat(kinds).map(function (k) { return '<button type="button" data-kind="' + k[0] + '" aria-pressed="' + (only === k[0]) + '">' + k[1] + " " + (k[0] ? n[k[0]] : base.length) + "</button>"; }).join("");
     var more = $(".io-more"); more.hidden = !rest; more.textContent = extra ? "Hide likely harmless results" : "Show " + rest + " likely harmless " + (rest > 1 ? "results" : "result");
     if (!found.length) { stop(); scene = null; app.classList.remove("has-match"); grid.hidden = true; }
-    if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + " like text, plots, magnified insets, color channels of the same image, or one microscope field.");
+    if (!found.length && rest) return say("Nothing suspicious was found. " + (rest > 1 ? rest + " repeated pieces look" : "One repeated piece looks") + " like text, plots, magnified insets, color channels of the same image, one microscope field, or smooth areas that only resemble each other.");
     // fine grain and exact values don't survive resampling, so say when an image was reduced on the way in
     var small = (does("blots") || does("splices")) && pics.some(function (p) { return p.shrunk; }) ? " Images larger than " + MAX.toLocaleString("en-US") + " pixels on a side were reduced before the search, which softens fine grain and faint lines. Cropping to the panel of interest keeps the original pixels." : "";
     var thin = blank && does("blots") ? " " + (blank === pics.length ? (blank > 1 ? "These images have" : "This image has") : blank + (blank > 1 ? " images have" : " image has")) + " too little background detail to compare." : "";

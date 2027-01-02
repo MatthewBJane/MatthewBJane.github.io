@@ -1889,7 +1889,12 @@ function OverlapEngine() {
         var T = m.T, c = T[2] + 0.5 - 0.5 * (T[0] + T[1]), f = T[5] + 0.5 - 0.5 * (T[3] + T[4]);
         m.T = [T[0] * a.kx / b.kx, T[1] * a.ky / b.kx, c / b.kx, T[3] * a.kx / b.ky, T[4] * a.ky / b.ky, f / b.ky];
         m.box = [m.box[0] / a.kx, m.box[1] / a.ky, m.box[2] / a.kx, m.box[3] / a.ky];
-        m.how = describe(m.T); m.a = i; m.b = j; m.area /= a.kx * a.ky; out.push(m);
+        m.how = describe(m.T); m.a = i; m.b = j; m.area /= a.kx * a.ky;
+        // A small, smooth piece with little detail, such as a blot band, can line up well with another by chance. Under
+        // 10,000 square pixels and with fewer than 40 matched points, a match has to be nearly exact to count (.996, or
+        // .999 with under 8 points). The rest are kept aside as likely harmless.
+        if (m.kind === "copy" && !m.boxed && m.area < 1e4 && !(m.points >= 40) && m.r < (m.points >= 8 ? 0.996 : 0.999)) m.kind = "alike";
+        out.push(m);
       });
     }
     // the same thing at the same spot near the top or bottom of two PDF pages is a running header
