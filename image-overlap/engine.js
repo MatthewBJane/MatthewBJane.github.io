@@ -277,7 +277,7 @@ function OverlapEngine() {
   function match(A, B, self, flip, out) {
     var K = 4, bd = new Float32Array(K), bi = new Int32Array(K), a = A.d, b = B.d, i, j, z, k;
     for (i = 0; i < A.n; i++) {
-      bd.fill(9); bi.fill(-1);
+      bd.fill(0.59); bi.fill(-1);      // nothing farther than 0.4 / 0.68 can change the outcome below, so the search can stop early
       var ia = i * 128, ax = A.x[i], ay = A.y[i], near = self ? Math.max(16, 3 * A.s[i]) : 0; near *= near;
       for (j = 0; j < B.n; j++) {
         var jb = j * 128, s = 0, e, lim = bd[K - 1];
@@ -530,8 +530,8 @@ function OverlapEngine() {
   }
   // blur both to the resolution of the coarser one, so that only content differs
   function soft(g, sigma) {
-    var k = Math.round(sigma * 5) / 5; g.soft = g.soft || {};
-    if (!g.soft[k]) { if (Object.keys(g.soft).length > 5) g.soft = {}; g.soft[k] = blur(g, k); }
+    var k = sigma < 2 ? Math.round(sigma * 4) / 4 : Math.round(sigma * 2) / 2; g.soft = g.soft || {};      // a few fixed strengths, so that they can be reused
+    if (!g.soft[k]) { if (Object.keys(g.soft).length > 9) g.soft = {}; g.soft[k] = blur(g, k); }
     return g.soft[k];
   }
   // cheap look before the full comparison: do the patches around the matched points agree?
@@ -877,6 +877,121 @@ function OverlapEngine() {
   /* ---------- one boxed area against an image, by direct comparison ----------
      Blots have too little texture for keypoints. Here the boxed piece itself is slid
      over the other image in every quarter turn, flipped or not, at three sizes. */
+  /* ---------- whole panels compared directly ----------
+     Keypoints need corners and spots to hold on to. A small or soft panel has few, and the same field shown twice, or two
+     fields that overlap, can slip through. So every pair of panels is also compared as pictures: each is reduced to a
+     thumbnail 64 pixels wide, its slow shading is removed, and the two are cross-correlated at every offset with an FFT,
+     as they are and with one of them flipped or turned upside down. A clear peak is then checked at full size, and kept
+     only when the fine detail agrees as well as the overall tones. */
+  var Direct = (function () {
+    var TW = 64;
+    function fft(re, im, n, inv) {           // in place, length n (a power of two), step 1
+      var i, j, k, m, t;
+      for (i = 1, j = 0; i < n; i++) { for (k = n >> 1; j & k; k >>= 1) j ^= k; j ^= k; if (i < j) { t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+      for (m = 2; m <= n; m <<= 1) {
+        var a = (inv ? 2 : -2) * Math.PI / m, wr = Math.cos(a), wi = Math.sin(a);
+        for (i = 0; i < n; i += m) { var cr = 1, ci = 0; for (j = 0; j < m / 2; j++) { var p = i + j, q = p + m / 2, xr = re[q] * cr - im[q] * ci, xi = re[q] * ci + im[q] * cr; re[q] = re[p] - xr; im[q] = im[p] - xi; re[p] += xr; im[p] += xi; t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } }
+      }
+    }
+    function fft2(re, im, W, H, inv) {
+      var y, x, r = new Float64Array(Math.max(W, H)), c = new Float64Array(Math.max(W, H));
+      for (y = 0; y < H; y++) { for (x = 0; x < W; x++) { r[x] = re[y * W + x]; c[x] = im[y * W + x]; } fft(r, c, W, inv); for (x = 0; x < W; x++) { re[y * W + x] = r[x]; im[y * W + x] = c[x]; } }
+      for (x = 0; x < W; x++) { for (y = 0; y < H; y++) { r[y] = re[y * W + x]; c[y] = im[y * W + x]; } fft(r, c, H, inv); for (y = 0; y < H; y++) { re[y * W + x] = r[y]; im[y * W + x] = c[y]; } }
+    }
+    // the panel at 64 pixels wide, slow shading removed, mean 0 and spread 1; null when it is too even to compare
+    function thumb(g) {
+      if (g.thumb !== undefined) return g.thumb;
+      var x0 = 0, y0 = 0, x1 = g.w, y1 = g.h, x, y;
+      if (g.mask) { x0 = g.w; y0 = g.h; x1 = 0; y1 = 0; for (y = 0; y < g.h; y += 2) for (x = 0; x < g.w; x += 2) if (g.mask[y * g.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } x1++; y1++; }
+      var bw = x1 - x0, bh = y1 - y0; if (bw < 24 || bh < 24) return (g.thumb = null);
+      var w = TW, h = Math.max(8, Math.min(128, Math.round(TW * bh / bw))), t = new Float32Array(w * h), c = new Float32Array(w * h), fx = bw / w, fy = bh / h, i;
+      for (y = 0; y < bh; y++) for (x = 0; x < bw; x++) { i = Math.min(h - 1, y / fy | 0) * w + Math.min(w - 1, x / fx | 0); t[i] += g.d[(y0 + y) * g.w + x0 + x]; c[i]++; }
+      for (i = 0; i < w * h; i++) t[i] /= Math.max(1, c[i]);
+      var z = new Float32Array(w * h), m = 0, v = 0;
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var s = 0, k = 0; for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) { s += t[Y * w + X]; k++; } } z[y * w + x] = t[y * w + x] - s / k; }
+      for (i = 0; i < w * h; i++) m += z[i] / (w * h); for (i = 0; i < w * h; i++) { z[i] -= m; v += z[i] * z[i] / (w * h); }
+      if (v < 6) return (g.thumb = null);
+      v = Math.sqrt(v); for (i = 0; i < w * h; i++) z[i] /= v;
+      return (g.thumb = { z: z, w: w, h: h, x0: x0, y0: y0, fx: fx, fy: fy, sp: {} });
+    }
+    function turned(t, o) {                  // o: 0 as is, 1 left-right, 2 top-bottom, 3 both
+      if (!o) return t; t.v = t.v || {}; if (t.v[o]) return t.v[o];
+      var z = new Float32Array(t.z.length), w = t.w, h = t.h;
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) z[y * w + x] = t.z[(o & 2 ? h - 1 - y : y) * w + (o & 1 ? w - 1 - x : x)];
+      return (t.v[o] = { z: z, w: w, h: h, sp: {} });
+    }
+    function spec(t, H) {
+      if (t.sp[H]) return t.sp[H];
+      var W = 2 * TW, re = new Float64Array(W * H), im = new Float64Array(W * H);
+      for (var y = 0; y < t.h; y++) for (var x = 0; x < t.w; x++) re[y * W + x] = t.z[y * t.w + x];
+      fft2(re, im, W, H, false); return (t.sp[H] = { re: re, im: im });
+    }
+    // correlation of two thumbnails at one offset, over the part where they overlap
+    function ncc(a, b, dx, dy) {
+      var x0 = Math.max(0, dx), x1 = Math.min(a.w, b.w + dx), y0 = Math.max(0, dy), y1 = Math.min(a.h, b.h + dy), n = (x1 - x0) * (y1 - y0);
+      if (x1 - x0 < 16 || y1 - y0 < 6 || n < 0.3 * Math.min(a.w * a.h, b.w * b.h)) return null;
+      var sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+      for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { var u = a.z[y * a.w + x], v = b.z[(y - dy) * b.w + x - dx]; sa += u; sb += v; saa += u * u; sbb += v * v; sab += u * v; }
+      var va = saa / n - sa * sa / n / n, vb = sbb / n - sb * sb / n / n; if (va < 0.15 || vb < 0.15) return null;
+      return { r: (sab / n - sa * sb / n / n) / Math.sqrt(va * vb), box: [x0, y0, x1, y1] };
+    }
+    // candidate maps from panel A to panel B, best first: [{ T, box (in A), r }]
+    function look(A, B) {
+      var a = thumb(A), b0 = thumb(B), out = []; if (!a || !b0) return out;
+      var W = 2 * TW, H = a.h + b0.h <= 128 ? 128 : 256, SA = spec(a, H);
+      for (var o = 0; o < 4; o++) {
+        var b = turned(b0, o), SB = spec(b, H), re = new Float64Array(W * H), im = new Float64Array(W * H), i;
+        for (i = 0; i < W * H; i++) { re[i] = SA.re[i] * SB.re[i] + SA.im[i] * SB.im[i]; im[i] = SA.im[i] * SB.re[i] - SA.re[i] * SB.im[i]; }
+        fft2(re, im, W, H, true);
+        var top = [];
+        for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+          var dx = x < W / 2 ? x : x - W, dy = y < H / 2 ? y : y - H, ox = Math.min(a.w, b.w + dx) - Math.max(0, dx), oy = Math.min(a.h, b.h + dy) - Math.max(0, dy);
+          if (ox < 16 || oy < 6) continue;
+          var v = re[y * W + x] / (W * H) / (ox * oy); if (v < 0.35) continue;
+          top.push([v, dx, dy]);
+        }
+        top.sort(function (p, q) { return q[0] - p[0]; });
+        top.slice(0, 3).forEach(function (t) {
+          var c = ncc(a, b, t[1], t[2]); if (!c || c.r < 0.55) return;
+          // thumbnail offsets -> pixels: a point (x, y) of A's thumbnail lies at (x - dx, y - dy) of B's, turned as o says
+          var sx = (o & 1 ? -1 : 1) * b0.fx / a.fx, sy = (o & 2 ? -1 : 1) * b0.fy / a.fy;
+          var tx = b0.x0 + (o & 1 ? (b0.w - 1 + t[1] + 0.5) : (-t[1] + 0.5)) * b0.fx - 0.5 - sx * (a.x0 - 0.5 + 0 * a.fx) - sx * 0.5 * a.fx + sx * 0.5 * a.fx;
+          var ty = b0.y0 + (o & 2 ? (b0.h - 1 + t[2] + 0.5) : (-t[2] + 0.5)) * b0.fy - 0.5 - sy * (a.y0 - 0.5);
+          tx = b0.x0 + (o & 1 ? (b0.w + t[1]) : -t[1]) * b0.fx - sx * a.x0; ty = b0.y0 + (o & 2 ? (b0.h + t[2]) : -t[2]) * b0.fy - sy * a.y0;
+          out.push({ r: c.r, T: [sx, 0, tx, 0, sy, ty], box: [a.x0 + c.box[0] * a.fx, a.y0 + c.box[1] * a.fy, a.x0 + c.box[2] * a.fx, a.y0 + c.box[3] * a.fy] });
+        });
+      }
+      out.sort(function (p, q) { return q.r - p.r; });
+      return out.slice(0, 3);
+    }
+    return { look: look };
+  })();
+  // check a direct candidate at full size: line it up, then require both the tones and the fine detail to agree
+  function direct(A, B, found) {
+    Direct.look(A, B).forEach(function (c) {
+      if (found.length) return;
+      var box = c.box.map(Math.round), bw = box[2] - box[0], bh = box[3] - box[1]; if (bw < 24 || bh < 24) return;
+      var pts = [], step = Math.max(1, Math.floor(Math.sqrt(bw * bh / 6000))), i, j;
+      for (j = box[1]; j < box[3]; j += step) for (i = box[0]; i < box[2]; i += step) if (i >= 0 && j >= 0 && i < A.w && j < A.h && (!A.mask || A.mask[j * A.w + i])) pts.push(j * A.w + i);
+      if (pts.length < 200) return;
+      var T = align(soft(A, 2.2), soft(B, 2.2), c.T, pts, 20); T = align(soft(A, 1), soft(B, 1), T, pts, 25);
+      var sg = singular(T); if (sg[0] / sg[1] > 1.6 || sg[0] > 3 || sg[1] < 0.33) return;
+      var a1 = soft(A, 1), b1 = soft(B, 1), a4 = soft(A, 4), b4 = soft(B, 4), n = 0, S = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      pts.forEach(function (p) {
+        var x = p % A.w, y = (p / A.w) | 0, X = T[0] * x + T[1] * y + T[2], Y = T[3] * x + T[4] * y + T[5];
+        if (X < 0 || Y < 0 || X >= B.w - 1 || Y >= B.h - 1) return;
+        var u = a1.d[p], v = sample(b1, X, Y), hu = u - a4.d[p], hv = v - sample(b4, X, Y);
+        n++; S[0] += u; S[1] += v; S[2] += u * u; S[3] += v * v; S[4] += u * v; S[5] += hu; S[6] += hv; S[7] += hu * hu; S[8] += hv * hv; S[9] += hu * hv;
+      });
+      if (n < 0.7 * pts.length) return;
+      var va = S[2] / n - S[0] * S[0] / n / n, vb = S[3] / n - S[1] * S[1] / n / n, r = (S[4] / n - S[0] * S[1] / n / n) / Math.sqrt(Math.max(1e-9, va * vb));
+      var ha = S[7] / n - S[5] * S[5] / n / n, hb = S[8] / n - S[6] * S[6] / n / n, fine = (S[9] / n - S[5] * S[6] / n / n) / Math.sqrt(Math.max(1e-9, ha * hb));
+      if (r < DIRECT.r || fine < DIRECT.fine || ha < DIRECT.detail || hb < DIRECT.detail) return;
+      var gain = Math.sqrt(va / Math.max(1e-9, vb));
+      found.push({ T: T, box: box, area: bw * bh, r: r, fine: fine, gain: gain, bias: S[0] / n - gain * S[1] / n, points: 0, how: describe(T), direct: true, agree: 1, one: 0, two: 0 });
+    });
+  }
+  var DIRECT = { r: 0.93, fine: 0.6, detail: 4 };
   function hunt(A, box, B, self, found) {
     var bw = box[2] - box[0], bh = box[3] - box[1], cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
     if (bw < 10 || bh < 10) return;
@@ -1818,21 +1933,82 @@ function OverlapEngine() {
       out.sort(function (p, q) { return q.score - p.score; });
       return { matches: fills.concat(out.slice(0, 24)) };
     }
+    /* A figure with several panels is compared panel by panel, the way hand-cropped panels would be: each panel keeps its
+       own resolution and its own share of matching points, so small blot strips are not drowned out by the rest of the
+       figure. The panels are the solid picture areas on the white page. Results come back in the figure's own pixels. */
+    if (job.mode === "copies" && !boxes.length && job.split !== false && job.panels !== false) {
+      var parts = [], subs = [], masks = [];
+      job.pics.forEach(function (p, i) {
+        var m = panels(toGray(p)), bs = (m && m.boxes ? m.boxes : []).map(function (b) { return b.slice(); }), again = true;
+        // A pale blot comes apart at its bands, because its film is as light as the page. Pieces that sit side by side
+        // at the same height, with only a small gap, are one strip.
+        while (again) {
+          again = false;
+          for (var u = 0; u < bs.length && !again; u++) for (var v = u + 1; v < bs.length && !again; v++) {
+            var P = bs[u], Q = bs[v], hp = P[3] - P[1], hq = Q[3] - Q[1], over = Math.min(P[3], Q[3]) - Math.max(P[1], Q[1]), gap = Math.max(P[0], Q[0]) - Math.min(P[2], Q[2]);
+            if (Math.max(hp, hq) <= 110 && over >= 0.6 * Math.min(hp, hq) && gap <= 24) {
+              bs[u] = [Math.min(P[0], Q[0]), Math.min(P[1], Q[1]), Math.max(P[2], Q[2]), Math.max(P[3], Q[3])]; bs.splice(v, 1); again = true;
+            }
+          }
+        }
+        bs = bs.filter(function (b) { return b[2] - b[0] >= 40 && b[3] - b[1] >= 24 && (b[2] - b[0]) * (b[3] - b[1]) >= 2500; });
+        if (bs.length < 2) { parts.push({ pic: i, x: 0, y: 0 }); subs.push(p); masks.push(null); return; }
+        bs.forEach(function (b) {
+          var x0 = Math.max(0, b[0] - 10), y0 = Math.max(0, b[1] - 10), x1 = Math.min(p.width, b[2] + 10), y1 = Math.min(p.height, b[3] + 10), w = x1 - x0, h = y1 - y0, d = new Uint8ClampedArray(w * h * 4);
+          for (var y = 0; y < h; y++) d.set(p.data.subarray(((y0 + y) * p.width + x0) * 4, ((y0 + y) * p.width + x0 + w) * 4), y * w * 4);
+          parts.push({ pic: i, x: x0, y: y0, w: w, h: h }); subs.push({ width: w, height: h, data: d });
+          var mk = new Uint8Array(w * h); for (y = 0; y < h; y++) for (var x = 0; x < w; x++) mk[y * w + x] = m[(y0 + y) * p.width + x0 + x]; masks.push(mk);
+        });
+      });
+      if (subs.length > N && subs.length <= 200) {
+        var inner = run({ pics: subs, mode: "copies", panels: job.panels, boxes: [], share: job.share, split: false, limit: job.limit, masks: masks, debug: job.debug, family: parts.map(function (q) { return q.pic; }) }, say);
+        inner.matches.forEach(function (m) {
+          var A = parts[m.a], B = parts[m.b], T = m.T;
+          m.T = [T[0], T[1], T[2] - T[0] * A.x - T[1] * A.y + B.x, T[3], T[4], T[5] - T[3] * A.x - T[4] * A.y + B.y];
+          m.box = [m.box[0] + A.x, m.box[1] + A.y, m.box[2] + A.x, m.box[3] + A.y];
+          if (m.shape) { m.shape.x += A.x; m.shape.y += A.y; }
+          m.a = A.pic; m.b = B.pic;
+        });
+        inner.panels = subs.length; inner.parts = null; if (job.debug) inner.boxes = parts;
+        // The figures are also compared whole, as before, and anything only that comparison finds is added.
+        var shown = inner.matches.slice(), tell = function (t, mm) { if (mm) say(null, shown.concat(mm)); else say(t); };
+        var all = run({ pics: job.pics, mode: "copies", panels: job.panels, boxes: [], share: job.share, split: false, limit: job.limit, pages: job.pages, per: job.per, grow: job.grow }, tell);
+        all.matches.forEach(function (m) {
+          if (!inner.matches.some(function (o) { return ((o.a === m.a && o.b === m.b) || (o.a === m.b && o.b === m.a)) && (same(o, m, false) || (overlap(o.box, m.box) > 0.5 || overlap(mapBox(o.T, o.box), m.box) > 0.5)); })) inner.matches.push(m);
+        });
+        inner.matches.sort(function (p, q) { return (q.kind === "copy") - (p.kind === "copy") || q.area - p.area; });
+        inner.matches = inner.matches.slice(0, job.limit || 40);
+        return inner;
+      }
+    }
+    // Keypoints are handed out by area: one for every 100 square pixels, and fewer when there are so many pictures that
+    // comparing them all would take too long (about 40,000 keypoints in all).
+    var per = job.per || 100;
+    if (!job.per) { var whole = 0; job.pics.forEach(function (q) { var ar = q.width * q.height; whole += ar < 60000 && job.grow !== false ? 4 * ar : Math.min(ar, WORK * WORK); }); per = Math.max(100, whole / 40000); }
     function prep(i) {
       if (pre[i]) return pre[i];
       var g = toGray(job.pics[i]), k = Math.min(1, WORK / Math.max(g.w, g.h));
-      if (k < 1) { var w = Math.round(g.w * k), h = Math.round(g.h * k); var full = g; g = resize(blur(g, 0.45 / k), w, h); g.rgb = shrink(full, w, h); }
+      // a small panel has too few pixels for keypoints to hold on to: double it first
+      if (job.grow !== false && g.w * g.h < (job.growBelow || 60000)) {
+        k = 2; var small = g, K0 = ink(small), K2; g = resize(small, small.w * 2, small.h * 2); g.rgb = shrink(small, g.w, g.h);
+        // print is told apart at the picture's own size, where letters and lines are still a pixel or two wide
+        K2 = new Uint8Array(g.w * g.h); for (var yy = 0; yy < g.h; yy++) for (var xx = 0; xx < g.w; xx++) K2[yy * g.w + xx] = K0[(yy >> 1) * small.w + (xx >> 1)]; g.ink = K2;
+      }
+      else if (k < 1) { var w = Math.round(g.w * k), h = Math.round(g.h * k); var full = g; g = resize(blur(g, 0.45 / k), w, h); g.rgb = shrink(full, w, h); }
       if (job.panels !== false) g.mask = panels(g);
+      // a panel cut from a figure: whatever counted as picture in the figure still counts here (a pale slide that reaches
+      // the panel's edge would otherwise be taken for blank page)
+      if (g.mask && job.masks && job.masks[i]) { var Mk = job.masks[i], W0 = job.pics[i].width, H0 = job.pics[i].height, bx = g.mask.boxes, kept = g.mask.kept; for (var my = 0; my < g.h; my++) for (var mx = 0; mx < g.w; mx++) if (Mk[Math.min(H0 - 1, my * H0 / g.h | 0) * W0 + Math.min(W0 - 1, mx * W0 / g.w | 0)]) g.mask[my * g.w + mx] = 1; g.mask.boxes = bx; g.mask.kept = kept; }
       return (pre[i] = { g: g, kx: g.w / job.pics[i].width, ky: g.h / job.pics[i].height, F: null, M: null });
     }
     function feats(i) {
       var p = prep(i);
-      if (!p.F) { say("Reading picture " + (i + 1) + " of " + N); p.F = sift(p.g, N > 6 ? 2000 : N > 3 ? 3000 : 5000, p.g.mask); p.M = mirror(p.F); }
+      if (!p.F) { say("Reading picture " + (i + 1) + " of " + N); p.F = sift(p.g, Math.min(N > 6 ? 2000 : N > 3 ? 3000 : 5000, Math.max(250, Math.round(p.g.w * p.g.h / per))), p.g.mask); p.M = mirror(p.F); }
       return p;
     }
     // Most repeats in a figure are there for ordinary reasons. Sort them out.
     //   print: text, frames, or plots   channels: one field shown in different colors   inset: a magnified part
-    function sort(m, a, b, self) {
+    function sort(m, a, b, self, zoom) {      // zoom: how much more picture a was enlarged for the search than picture b
       var KA = ink(a), KB = ink(b), T = m.T, x0 = m.box[0], y0 = m.box[1], w = m.box[2] - x0, h = m.box[3] - y0, st = Math.max(1, Math.floor(Math.sqrt(w * h / 40000))), n = 0, all = 0;
       var lightA = 0, lightB = 0, tile = Math.max(6, 3 * st), wide = Math.ceil(w / tile) + 1, C3 = {}, even = 0, L = levels(a, b, T, 1), cell = Math.max(10, Math.round(Math.min(w, h) / 12)), cols = Math.ceil(w / cell), C = {};
       for (var y = y0; y < m.box[3]; y += st) for (var x = x0; x < m.box[2]; x += st) {
@@ -1878,13 +2054,23 @@ function OverlapEngine() {
       // channels and merged images are fluorescence: light on black. Stained tissue on a white slide is not split into channels
       if (odd < 0.86 && !(lightA / n > 150 && lightB / n > 150)) return "channels";
       var how = describe(T);
-      if (self && !how.flip && how.stretch < 1.06 && (how.scale > 1.6 || how.scale < 0.625)) return "inset";
+      var size = how.scale * (zoom || 1); if (self && !how.flip && how.stretch < 1.06 && (size > 1.6 || size < 0.625)) return "inset";
       return "copy";
+    }
+    // how much of a piece has detail in it: the share of small cells whose tones vary. Cells, tissue and fibers score high;
+    // a blot strip scores low, because only the rims of its bands vary.
+    function busy(g, b, k) {
+      var c = Math.max(4, Math.round(6 * (k || 1))), n = 0, hit = 0, x, y, u, v;
+      for (y = Math.max(0, Math.floor(b[1])); y + c <= Math.min(g.h, b[3]); y += c) for (x = Math.max(0, Math.floor(b[0])); x + c <= Math.min(g.w, b[2]); x += c) {
+        var s1 = 0, s2 = 0; for (v = 0; v < c; v++) for (u = 0; u < c; u++) { var p = g.d[(y + v) * g.w + x + u]; s1 += p; s2 += p * p; }
+        n++; if (s2 / (c * c) - s1 * s1 / (c * c) / (c * c) > 25) hit++;
+      }
+      return n ? hit / n : 0;
     }
     function done(list, i, j) {      // working pixels (centers at whole numbers) -> canvas pixels of the originals
       var a = prep(i), b = prep(j);
       list.forEach(function (m) {
-        m.kind = m.boxed ? "copy" : sort(m, a.g, b.g, i === j);
+        m.kind = m.boxed ? "copy" : sort(m, a.g, b.g, i === j || !!(job.family && job.family[i] === job.family[j]), a.kx / b.kx);
         var s = outline(a.g, b.g, m); if (s) { m.box = s.box; m.area = s.area; m.shape = { on: s.on, w: s.w, h: s.h, sx: s.st / a.kx, sy: s.st / a.ky, x: s.x / a.kx, y: s.y / a.ky }; }
         var T = m.T, c = T[2] + 0.5 - 0.5 * (T[0] + T[1]), f = T[5] + 0.5 - 0.5 * (T[3] + T[4]);
         m.T = [T[0] * a.kx / b.kx, T[1] * a.ky / b.kx, c / b.kx, T[3] * a.kx / b.ky, T[4] * a.ky / b.ky, f / b.ky];
@@ -1892,8 +2078,12 @@ function OverlapEngine() {
         m.how = describe(m.T); m.a = i; m.b = j; m.area /= a.kx * a.ky;
         // A small, smooth piece with little detail, such as a blot band, can line up well with another by chance. Under
         // 10,000 square pixels and with fewer than 40 matched points, a match has to be nearly exact to count (.996, or
-        // .999 with under 8 points). The rest are kept aside as likely harmless.
-        if (m.kind === "copy" && !m.boxed && m.area < 1e4 && !(m.points >= 40) && m.r < (m.points >= 8 ? 0.996 : 0.999)) m.kind = "alike";
+        // .999 with under 8 points), and under 4,000 square pixels it does not count at all: that is one band or less.
+        // The rest are kept aside as likely harmless.
+        // a thin strip along the rim of a much larger picture is its frame or the line between two panels, not a copy
+        var bw = m.box[2] - m.box[0], bh = m.box[3] - m.box[1], pw = job.pics[i].width, ph = job.pics[i].height;
+        if (m.kind === "copy" && !m.boxed && ((bw > 4 * bh && bh < 0.3 * ph && (m.box[1] < 0.06 * ph || m.box[3] > 0.94 * ph)) || (bh > 4 * bw && bw < 0.3 * pw && (m.box[0] < 0.06 * pw || m.box[2] > 0.94 * pw)))) m.kind = "print";
+        if (m.kind === "copy" && !m.boxed && !m.direct && m.area < 1e4 && !(m.points >= 40) && (m.area < 4000 || m.r < (m.points >= 8 ? 0.996 : 0.999))) m.kind = "alike";
         out.push(m);
       });
     }
@@ -1924,18 +2114,41 @@ function OverlapEngine() {
       } else {
         say("Comparing" + tag);
         var x = feats(t[0]), y = feats(t[1]);
-        match(x.F, y.F, self, false, ms); match(x.F, y.M, self, true, ms);
+        // With many panels, most pairs share nothing. A third of the keypoints is enough to tell: no match among them, no full comparison.
+        var skip = false;
+        if (!self && N > 6 && job.quick !== false && x.F.n > 90) {
+          if (!x.T3) { var ix = []; for (var q3 = 0; q3 < x.F.n; q3 += 3) ix.push(q3); x.T3 = pick(x.F, ix); }
+          var few = []; match(x.T3, y.F, false, false, few); match(x.T3, y.M, false, true, few); skip = few.length < (job.quickMin || 2);
+        }
+        if (!skip) { match(x.F, y.F, self, false, ms); match(x.F, y.M, self, true, ms); }
         accept(ms, x.g, y.g, self, found, 5);
+        if (job.debug) say("dbg " + t[0] + "," + t[1] + " F " + x.F.n + " " + y.F.n + " ms " + ms.length + " found " + found.length + " skip " + skip);
         if (!found.length && N < 3) stretched(ms, x, y, self, found, say);
+        if (!found.length && !self && job.direct === true) direct(x.g, y.g, found);
         found.sort(function (p, q) { return q.area - p.area; });
         found = found.slice(0, 12).filter(function (m) { return !header(m, t[0], t[1]); });
+      }
+      // pieces of one and the same overlap (same two pictures, same fit) are one result
+      if (!t[2] && found.length > 1) {
+        var merged = [];
+        found.forEach(function (m) {
+          var w = Math.max(m.box[2] - m.box[0], m.box[3] - m.box[1]);
+          var twin = merged.filter(function (o) {
+            var far = 0; [[o.box[0], o.box[1]], [o.box[2], o.box[3]], [m.box[0], m.box[1]], [m.box[2], m.box[3]]].forEach(function (c) { far = Math.max(far, Math.hypot(o.T[0] * c[0] + o.T[1] * c[1] + o.T[2] - m.T[0] * c[0] - m.T[1] * c[1] - m.T[2], o.T[3] * c[0] + o.T[4] * c[1] + o.T[5] - m.T[3] * c[0] - m.T[4] * c[1] - m.T[5])); });
+            return far < Math.max(4, 0.04 * w);
+          })[0];
+          if (!twin) return merged.push(m);
+          twin.box = [Math.min(twin.box[0], m.box[0]), Math.min(twin.box[1], m.box[1]), Math.max(twin.box[2], m.box[2]), Math.max(twin.box[3], m.box[3])];
+          twin.r = (twin.r * twin.area + m.r * m.area) / (twin.area + m.area); twin.area += m.area; twin.points += m.points;
+        });
+        found = merged;
       }
       var had = out.length;
       done(found, t[0], t[1]);
       if (out.length > had) say(null, out);          // so a long search can be stopped early
     });
     out.sort(function (p, q) { return (q.kind === "copy") - (p.kind === "copy") || (boxes.length ? q.r - p.r : q.area - p.area); });
-    return { matches: out.slice(0, 40) };
+    return { matches: out.slice(0, job.limit || 40) };
   }
   function pick(F, ix) {
     var n = ix.length, G = { n: n, x: new Float32Array(n), y: new Float32Array(n), s: new Float32Array(n), t: new Float32Array(n), d: new Float32Array(n * 128) };
