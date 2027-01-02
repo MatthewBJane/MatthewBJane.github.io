@@ -540,7 +540,7 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=41720423"></script>
+<script src="image-overlap/engine.js?v=ed4da5a6"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
 <script src="image-overlap/sheet.js?v=e811ef8c"></script>
 <script src="image-overlap/provenance.js?v=ff0e5bcd"></script>
@@ -641,8 +641,9 @@ window.MathJax = {
 <li>It is only a pixel or two wide. The edge of a band or a lane fades over several pixels.</li>
 <li>It continues through the empty background between bands, and covers most of the height of the panel.</li>
 <li>It doesn’t repeat at even spacing, as JPEG blocks and enlarged pixels do.</li>
+<li>It isn’t the edge of the empty strip between two lanes, or between the last lane and the edge of the blot. That strip is light and even, it is 7 to 40 pixels wide, and the lanes beside it are darker and have soft edges.</li>
 </ul>
-<p>Lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.</p>
+<p>Some lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. A real seam that runs along the edge of an empty lane will now be missed. Curved cut-outs and seams that were blended or blurred will be missed.</p>
 <p>The tiles give the position of each line in pixels of the file you added, counted from the left or the top of the image, and for a faint break they say which side is lighter. For a page of a PDF, the position is counted in the picture of that page shown in the list, which is the part of the page that holds its figures.</p>
 <section id="filled-areas" class="level3">
 <h3 class="anchored" data-anchor-id="filled-areas">Filled areas</h3>

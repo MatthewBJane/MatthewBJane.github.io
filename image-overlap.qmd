@@ -278,8 +278,9 @@ Borders and bands also break an image abruptly, so a line has to pass several ch
 - It is only a pixel or two wide. The edge of a band or a lane fades over several pixels.
 - It continues through the empty background between bands, and covers most of the height of the panel.
 - It doesn't repeat at even spacing, as JPEG blocks and enlarged pixels do.
+- It isn't the edge of the empty strip between two lanes, or between the last lane and the edge of the blot. That strip is light and even, it is 7 to 40 pixels wide, and the lanes beside it are darker and have soft edges.
 
-Lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. Curved cut-outs and seams that were blended or blurred will be missed.
+Some lanes with a dark smear from top to bottom can still pass all of these, and so can two panels placed side by side with no gap. A real seam that runs along the edge of an empty lane will now be missed. Curved cut-outs and seams that were blended or blurred will be missed.
 
 The tiles give the position of each line in pixels of the file you added, counted from the left or the top of the image, and for a faint break they say which side is lighter. For a page of a PDF, the position is counted in the picture of that page shown in the list, which is the part of the page that holds its figures.
 

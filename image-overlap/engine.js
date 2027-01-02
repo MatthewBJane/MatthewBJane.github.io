@@ -667,12 +667,60 @@ function OverlapEngine() {
     });
     out.sort(function (p, q) { return q.score - p.score; });
     // lanes are joined over the full height of a blot; shorter lines are usually edges in the picture
-    if (!(boxes && boxes.length)) out = out.filter(function (s) { return s.full >= 0.62 && s.strength >= 0.42; });
+    if (!(boxes && boxes.length)) out = out.filter(function (s) { return s.full >= 0.62 && s.strength >= 0.42 && !laneGap(g, s); });
     var keep = [];                       // one seam can show up in neighboring columns
     out.forEach(function (s) {
       if (!keep.some(function (k) { return k.turned === s.turned && Math.abs(k.at - s.at) < 8 && Math.min(k.to, s.to) - Math.max(k.from, s.from) > 0.2 * Math.min(k.to - k.from, s.to - s.from); })) keep.push(s);
     });
     return keep;
+  }
+  /* The empty strip between two lanes, or between the last lane and the edge of the blot, is not a seam.
+     Seen across the line, it is a light, even stripe 7 to 40 pixels wide. The lane beside it is darker and changes
+     from top to bottom (bands, smear). On its far side there is either another lane behind an edge about as soft
+     as this one, or the edge of the panel, or nothing but empty membrane. A splice has no such stripe: the picture
+     carries on, at a different level. */
+  function laneGap(g, m) {
+    var T = m.turned, a = Math.round(m.from), b = Math.round(m.to), at = Math.round(m.at), R = 50, mean = [], sd = [], d, k, y, n = b - a;
+    var lim = T ? g.h : g.w, box = m.box, lo = box ? (T ? box[1] : box[0]) : 0, hi = box ? (T ? box[3] : box[2]) : lim;
+    if (n < 8) return false;
+    for (d = -R; d <= R; d++) {
+      var x = at + d, s1 = 0, s2 = 0;
+      if (x < 0 || x >= lim) { mean.push(NaN); sd.push(NaN); continue; }
+      for (y = a; y < b; y++) { var v = T ? g.d[x * g.w + y] : g.d[y * g.w + x]; s1 += v; s2 += v * v; }
+      mean.push(s1 / n); sd.push(Math.sqrt(Math.max(0, s2 / n - s1 * s1 / n / n)));
+    }
+    function M(d) { return mean[d + R]; } function S(d) { return sd[d + R]; }
+    function mid(f, from, to) { var q = []; for (var i = from; i <= to; i++) { var v = f(i); if (v === v) q.push(v); } q.sort(function (u, v) { return u - v; }); return q.length ? q[q.length >> 1] : NaN; }
+    var left = mid(M, -9, -3), right = mid(M, 3, 9); if (left !== left || right !== right) return false;
+    var dir = right > left ? 1 : -1;                                   // the light side
+    function Ml(i) { return M(dir * i); } function Sl(i) { return S(dir * i); }
+    var tone = -1; for (k = 3; k <= 16; k++) if (Ml(k) > tone) tone = Ml(k);
+    var dark = mid(function (i) { return Ml(-i); }, 3, 9), step = tone - dark; if (!(step >= 12)) return false;
+    // a soft edge takes a few pixels to reach the light level: the stripe starts there
+    var st = 0; while (st < 16 && !(Ml(st) > tone - 0.15 * step)) st++;
+    var even = mid(Sl, st, st + 4), rough = mid(function (i) { return Sl(-i); }, 3, 9);
+    // A lane's own edge is soft: no single pixel takes more than a quarter of the step. With an even strip on its light side, that is a lane edge.
+    var total = Math.abs(mid(M, 6, 12) - mid(M, -12, -6)), jump = 0; for (k = -5; k < 5; k++) jump = Math.max(jump, Math.abs(M(k + 1) - M(k)));
+    var soft = jump < 0.25 * Math.max(total, 4), softish = jump < 0.35 * Math.max(total, step), plain = even <= 8 && even < 0.4 * rough;
+    if (soft && even <= 10 && even < 0.5 * rough) return true;
+    function ramp(f, from, to, top, drop) { var c = 0; for (var i = from; i <= to; i++) { var v = f(i); if (v < top - 0.2 * drop && v > top - 0.8 * drop) c++; } return c; }
+    var near = ramp(function (i) { return Ml(-i); }, -st - 2, 12, tone, step);
+    for (k = st + 2; k <= 46; k++) { if (!(Ml(k) === Ml(k))) break; if (Ml(k) < tone - 0.5 * step) break; }
+    var edge = dir > 0 ? hi - at : at - lo;                            // how far the panel goes on the light side
+    if (k > 46 || !(Ml(k) === Ml(k))) {
+      if (!plain) return false;
+      if (edge <= 46) return mid(Sl, st, Math.max(st + 1, Math.min(40, edge - 4))) <= 8;        // light and even all the way to the panel's edge
+      var flat = mid(Sl, st, st + 30); return flat <= 5 && flat < 0.25 * rough;                 // a lane beside empty membrane
+    }
+    var w = k - st; if (w < 7) return false;
+    var far = Infinity; for (k = st + w; k <= Math.min(R, st + w + 8); k++) if (Ml(k) < far) far = Ml(k);
+    var back = tone - far, beyond = mid(Sl, st + w + 3, Math.min(R, st + w + 9));
+    if (softish && back >= 0.7 * step) return true;                       // a light stripe with a soft edge and a darker lane on each side
+    if (!plain) return false;
+    if (edge <= st + w + 6) return true;                               // the stripe ends at the panel's frame
+    if (!(back >= 0.7 * step) || !(even < 0.4 * beyond)) return false;
+    var other = ramp(Ml, st, Math.min(R, st + w + 8), tone, back);
+    return other <= 2.5 * near + 1 && near <= 2.5 * other + 1;
   }
   function seams(g, K, b, turned, out) {
     var W = turned ? b[3] - b[1] : b[2] - b[0], H = turned ? b[2] - b[0] : b[3] - b[1], x, y, k;
