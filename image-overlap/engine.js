@@ -1326,6 +1326,83 @@ function OverlapEngine() {
     return { kind: "paint", soft: true, mask: mask, w: w, h: h, box: box, share: total / n, area: total, tones: [Math.round(keep[0].tone)], sd: 1.5, inside: keep[0].gi, beside: keep[0].go, film: F };
   }
   // a low-grain area that the exact-value check has already reported is not reported twice
+  /* ---------- suggestions from a small trained model ----------
+     The rules above look for one exact value, or for far less grain than the film beside it. A brush, a smoothing tool, or paint
+     followed by heavy compression can slip past both. A small convolutional network, trained on painted and unpainted images,
+     marks 8-pixel cells that look painted. It runs last, only on a picture where the rules found no filled area, and what it
+     finds is a suggestion: weaker than a rule, with no measurement behind it. */
+  function HintNet(layers) {
+    function conv(x, H, W, L, relu) {
+      var k = L.k, s = L.s, p = L.p, d = L.d, ci = L.cin, co = L.cout, Ho = Math.floor((H + 2 * p - d * (k - 1) - 1) / s) + 1, Wo = Math.floor((W + 2 * p - d * (k - 1) - 1) / s) + 1;
+      var y = new Float32Array(co * Ho * Wo), o, c, ky, kx, i, j, n = Ho * Wo;
+      for (o = 0; o < co; o++) {
+        var out = y.subarray(o * n, (o + 1) * n); out.fill(L.b[o]);
+        for (c = 0; c < ci; c++) for (ky = 0; ky < k; ky++) for (kx = 0; kx < k; kx++) {
+          var w = L.w[((o * ci + c) * k + ky) * k + kx]; if (w === 0) continue;
+          var dx = kx * d - p, j0 = Math.max(0, Math.ceil(-dx / s)), j1 = Math.min(Wo - 1, Math.floor((W - 1 - dx) / s));
+          for (i = 0; i < Ho; i++) {
+            var yy = i * s + ky * d - p; if (yy < 0 || yy >= H) continue;
+            var a = c * H * W + yy * W + dx, q = i * Wo;
+            if (s === 1) for (j = j0; j <= j1; j++) out[q + j] += w * x[a + j];
+            else for (j = j0; j <= j1; j++) out[q + j] += w * x[a + j * s];
+          }
+        }
+        if (relu) for (i = 0; i < n; i++) if (out[i] < 0) out[i] = 0;
+      }
+      return { x: y, H: Ho, W: Wo };
+    }
+    // gray: Float32Array or Uint8 of gray levels 0..255, row by row. Returns the chance, cell by cell (8 px), that the grain was painted away.
+    function map(g, W, H) {
+      var x = new Float32Array(2 * W * H), n = W * H, i, j;
+      for (i = 0; i < H; i++) for (j = 0; j < W; j++) {
+        var s = 0, a, b;
+        for (a = -1; a <= 1; a++) { var yy = Math.min(H - 1, Math.max(0, i + a)) * W; for (b = -1; b <= 1; b++) s += g[yy + Math.min(W - 1, Math.max(0, j + b))]; }
+        var v = g[i * W + j], r = v - s / 9;
+        x[i * W + j] = (r < -8 ? -8 : r > 8 ? 8 : r) / 4; x[n + i * W + j] = v / 255 - 0.5;
+      }
+      var t = { x: x, H: H, W: W };
+      for (i = 0; i < layers.length; i++) t = conv(t.x, t.H, t.W, layers[i], i < layers.length - 1);
+      for (i = 0; i < t.x.length; i++) t.x[i] = 1 / (1 + Math.exp(-t.x[i]));
+      return { p: t.x, w: t.W, h: t.H };
+    }
+    return { map: map };
+  }
+  var HINT = { sure: 0.9, least: 30, most: 4.2e6 };
+  function hinted(p, layers, only) {
+    var W = p.width, H = p.height; if (!layers || W * H > HINT.most || Math.min(W, H) < 48) return null;
+    var g = toGray(p), M = HintNet(layers).map(g.d, W, H), cw = M.w, ch = M.h, n = cw * ch, lab = new Int32Array(n), q = new Int32Array(n), keep = [], i, k, a, b;
+    var solid = panels(g, true);   // null: no white page around the picture, so all of it counts
+    function allowed(c) {
+      var x = Math.min(W - 1, (c % cw) * 8 + 4), y = Math.min(H - 1, ((c / cw) | 0) * 8 + 4);
+      if (solid && !solid[y * W + x]) return false;
+      return !only || only.some(function (o) { return x >= o[0] && x < o[2] && y >= o[1] && y < o[3]; });
+    }
+    for (i = 0; i < n; i++) {
+      if (lab[i] || M.p[i] < HINT.sure) continue;
+      a = 0; b = 0; q[b++] = i; lab[i] = 1; var ok = 0, sum = 0;
+      while (a < b) {
+        k = q[a++]; var x = k % cw; sum += M.p[k]; if (allowed(k)) ok++;
+        if (x && !lab[k - 1] && M.p[k - 1] >= HINT.sure) { lab[k - 1] = 1; q[b++] = k - 1; }
+        if (x < cw - 1 && !lab[k + 1] && M.p[k + 1] >= HINT.sure) { lab[k + 1] = 1; q[b++] = k + 1; }
+        if (k >= cw && !lab[k - cw] && M.p[k - cw] >= HINT.sure) { lab[k - cw] = 1; q[b++] = k - cw; }
+        if (k < n - cw && !lab[k + cw] && M.p[k + cw] >= HINT.sure) { lab[k + cw] = 1; q[b++] = k + cw; }
+      }
+      if (b >= HINT.least && ok >= 0.8 * b) keep.push({ cells: Array.prototype.slice.call(q, 0, b), sure: sum / b });
+    }
+    if (!keep.length) return null;
+    var mask = new Uint8Array(W * H), box = [W, H, 0, 0], total = 0, tone = [], sure = 0, cells = 0;
+    keep.forEach(function (K) {
+      sure += K.sure * K.cells.length; cells += K.cells.length;
+      K.cells.forEach(function (c) {
+        var x0 = (c % cw) * 8, y0 = ((c / cw) | 0) * 8, x1 = Math.min(W, x0 + 8), y1 = Math.min(H, y0 + 8), x, y;
+        for (y = y0; y < y1; y++) for (x = x0; x < x1; x++) { mask[y * W + x] = 1; total++; }
+        if (x0 < box[0]) box[0] = x0; if (y0 < box[1]) box[1] = y0; if (x1 > box[2]) box[2] = x1; if (y1 > box[3]) box[3] = y1;
+        if (y0 + 4 < H && x0 + 4 < W) tone.push(g.d[(y0 + 4) * W + x0 + 4]);
+      });
+    });
+    tone.sort(function (u, v) { return u - v; });
+    return { kind: "paint", hint: true, mask: mask, w: W, h: H, box: box, share: total / (W * H), area: total, tones: [Math.round(tone[tone.length >> 1] || 0)], sd: 1.5, sure: sure / cells, parts: keep.length };
+  }
   function lowGrain(p, only, flat) {
     var q = quiet(p, only), both = 0, i; if (!q || !flat) return q;
     for (i = 0; i < q.mask.length; i++) if (q.mask[i] && flat.mask[i]) both++;
@@ -1668,6 +1745,7 @@ function OverlapEngine() {
         var only = mine.length ? mine.map(function (b) { return b.box; }) : null, q = painted(p, only), z = lowGrain(p, only, q); if (q) { q.pic = i; got.push(q); say(null, got); }
         if (z) { z.pic = i; got.push(z); say(null, got); }
         q = blackout(p, only); if (q) { q.pic = i; got.push(q); say(null, got); }
+        if (job.hint && !got.some(function (m) { return m.kind === "paint" && m.pic === i; })) { say("Looking again with the trained model" + (N > 1 ? " in picture " + (i + 1) + " of " + N : "")); q = hinted(p, job.hint, only); if (q) { q.pic = i; got.push(q); say(null, got); } }
       });
       var sm = sub("splices").matches;
       return { matches: got.concat(sm), blank: bg.blank, unsized: bg.unsized };
@@ -1682,7 +1760,8 @@ function OverlapEngine() {
         var g = toGray(p), sm = splices(g, mine.map(function (b) { return b.box; })).slice(0, 10), m = mine.length ? null : panels(g);
         sm.forEach(function (s) { s.pic = i; out.push(s); });
         // areas filled with one flat gray, or blacked out in a dark field: their edges are discontinuities too
-        if (job.from !== "blots") { var only = mine.length ? mine.map(function (b) { return b.box; }) : null, flat = painted(p, only); [flat, lowGrain(p, only, flat), blackout(p, only)].forEach(function (q) { if (q) { q.pic = i; q.score = 1e9; fills.push(q); } }); }
+        if (job.from !== "blots") { var only = mine.length ? mine.map(function (b) { return b.box; }) : null, flat = painted(p, only); [flat, lowGrain(p, only, flat), blackout(p, only)].forEach(function (q) { if (q) { q.pic = i; q.score = 1e9; fills.push(q); } });
+          if (job.hint && !fills.some(function (q) { return q.pic === i; })) { say("Looking again with the trained model" + (N > 1 ? " in picture " + (i + 1) + " of " + N : "")); var hq = hinted(p, job.hint, only); if (hq) { hq.pic = i; hq.score = 1e8; fills.push(hq); } } }
         // faint breaks: edges of pasted or painted patches, too weak for the seam check
         Breaks.find(g, mine.length ? mine.map(function (b) { return b.box; }) : m && m.boxes, p).slice(0, 4).forEach(function (q) {
           if (!sm.some(function (s) { return s.turned === q.turned && Math.abs(s.at - q.at) < 8; })) { q.pic = i; out.push(q); }

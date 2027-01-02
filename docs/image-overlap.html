@@ -484,6 +484,7 @@ window.MathJax = {
         <div class="io-opt"><span id="io-l1">Zoom in</span><label class="as-switch"><input type="checkbox" data-opt="zoom" aria-labelledby="io-l1" checked=""><span>On</span></label></div>
         <div class="io-opt io-pair"><span id="io-l2">Match brightness and contrast</span><label class="as-switch"><input type="checkbox" data-opt="level" aria-labelledby="io-l2" checked=""><span>On</span></label></div>
         <div class="io-opt io-bg"><span id="io-l4">Tighten black and white points</span><label class="as-switch"><input type="checkbox" data-opt="tight" aria-labelledby="io-l4" checked=""><span>On</span></label></div>
+        <div class="io-opt io-seamy"><span id="io-l8">Suggestions from the trained model</span><label class="as-switch"><input type="checkbox" data-opt="hint" aria-labelledby="io-l8" checked=""><span>On</span></label></div>
         <div class="io-opt io-seamy"><span id="io-l3">Boost contrast at seams</span><label class="as-switch"><input type="checkbox" data-opt="boost" aria-labelledby="io-l3" checked=""><span>On</span></label></div>
       </div>
     </div>
@@ -540,11 +541,11 @@ window.MathJax = {
     </div>
   </div>
 </div>
-<script src="image-overlap/engine.js?v=381a3c51"></script>
+<script src="image-overlap/engine.js?v=e983be9f"></script>
 <script src="image-overlap/gif.js?v=65753e1a"></script>
 <script src="image-overlap/sheet.js?v=e811ef8c"></script>
 <script src="image-overlap/provenance.js?v=ff0e5bcd"></script>
-<script src="image-overlap/overlap.js?v=3569b166"></script>
+<script src="image-overlap/overlap.js?v=fdcf0310"></script>
 <section id="one-check-one-list" class="level2">
 <h2 class="anchored" data-anchor-id="one-check-one-list">One check, one list</h2>
 <p>The <em>Check</em> tab runs every check on every image and puts what it finds in one list. Buttons above the list show one kind of result at a time: duplicates, backgrounds, bands, filled areas, or seams and breaks. <em>What to check</em> runs only one group of checks when you want a faster answer.</p>
@@ -622,6 +623,12 @@ window.MathJax = {
 <h3 class="anchored" data-anchor-id="low-grain-areas">Low-grain areas</h3>
 <p>A brush, a smoothing tool, or a patch that was compressed after it was painted doesn’t leave one exact value. It leaves an area with almost no grain. The app measures the grain everywhere in the film, as the <em>Noise</em> view in the <a href="#enhance">Enhance</a> tab does, and looks for a large area where the grain is under a fifth of what most of the film has. The area is reported only if the grain comes back to its normal level within a few pixels of the edge, at about the same gray. Film that is out of focus or evenly exposed loses its grain gradually, and paint stops at a line.</p>
 <p>This result is more cautious than a painted area, and the app says so. Blur, heavy compression, and software that removes noise can all leave a quiet area with a fairly sharp edge. If compression has flattened the whole background, there is too little grain left to compare, and the check doesn’t run. An area that the painted-area check already reported is not reported again.</p>
+</section>
+<section id="suggestions-from-a-trained-model" class="level3">
+<h3 class="anchored" data-anchor-id="suggestions-from-a-trained-model">Suggestions from a trained model</h3>
+<p>The painted-area and low-grain checks are rules. They look for one exact value, or for far less grain than the film beside the area. Paint that was brushed on, smoothed, or compressed afterward can pass both. So when the rules find no filled area in an image, a small trained model looks at it again.</p>
+<p>The model is a convolutional network with about 29,000 weights. It runs in your browser like everything else, and nothing is uploaded. It was trained on examples of painted and unpainted images, including open figures with areas painted in by a script. It marks 8-pixel cells that look painted, and an area is reported when at least 30 touching cells are marked inside a picture panel.</p>
+<p>What it finds is listed as a <em>Suggestion</em>, after the other results. A suggestion is weaker than a rule-based result. The model gives a score and no measurement, and it can mark areas that are smooth for ordinary reasons, such as an overexposed region, a blurred background, heavy compression, or a drawn shape. Check the area in the Enhance tab. The model is skipped for images over 4.2 megapixels, and you can switch it off with <em>Suggestions from the trained model</em>.</p>
 </section>
 <section id="faint-breaks" class="level3">
 <h3 class="anchored" data-anchor-id="faint-breaks">Faint breaks</h3>
